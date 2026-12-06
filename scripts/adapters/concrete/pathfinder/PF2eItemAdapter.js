@@ -129,6 +129,12 @@ export class PF2eItemAdapter extends QuartermasterItemAdapter {
         if (identifiedName && (!itemData.name || identifiedName.length > itemData.name.length)) {
             itemData.name = identifiedName;
         }
+        const identifiedDesc = item.system?.identification?.identified?.data?.description?.value;
+        if (identifiedDesc && !itemData.flags?.[MODULE_ID]?.latentMagic?.promoted) {
+            itemData.system ??= {};
+            itemData.system.description ??= {};
+            itemData.system.description.value = identifiedDesc;
+        }
         if (item.system?.price?.value && itemData.system?.price) {
             const liveGp = (item.system.price.value.gp ?? 0)
                 + (item.system.price.value.sp ?? 0) / 10
@@ -154,6 +160,9 @@ export class PF2eItemAdapter extends QuartermasterItemAdapter {
             "system.price": itemData.system.price,
             [`flags.${MODULE_ID}.latentMagic`]: latent
         };
+        if (latent.originalDescription !== undefined && itemData.system.description?.value !== undefined) {
+            update["system.description.value"] = itemData.system.description.value;
+        }
         if (latent.originalRunes && itemData.system.runes) {
             update["system.runes"] = itemData.system.runes;
         }
@@ -271,6 +280,7 @@ export class PF2eItemAdapter extends QuartermasterItemAdapter {
                 actorLink: false,
                 displayName: 50,
                 lockRotation: true,
+                locked: true,
                 sight: { enabled: false }
             }
         };

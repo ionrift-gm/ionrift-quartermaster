@@ -772,10 +772,11 @@ export class CacheGeneratorCanvasMethods {
             if (!actor) return;
 
             const levelPlacement = this._resolveActiveLevelPlacement();
-            const tokenDoc = await actor.getTokenDocument({ x, y, ...levelPlacement }, { parent: canvas.scene });
+            const tokenDoc = await actor.getTokenDocument({ x, y, locked: true, ...levelPlacement }, { parent: canvas.scene });
             const tokenObj = typeof tokenDoc.toObject === "function" ? tokenDoc.toObject() : { ...tokenDoc };
             if (levelPlacement.level) tokenObj.level = levelPlacement.level;
             if (levelPlacement.elevation !== undefined) tokenObj.elevation = levelPlacement.elevation;
+            tokenObj.locked = true;
             const createdTokens = await canvas.scene.createEmbeddedDocuments("Token", [tokenObj]);
             const placedTokenDoc = Array.isArray(createdTokens) ? createdTokens[0] : null;
             const placedToken = placedTokenDoc?.object ?? canvas.tokens?.get(placedTokenDoc?.id ?? "");

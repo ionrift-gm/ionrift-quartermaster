@@ -689,7 +689,12 @@ export class CacheConverterService {
         const unidLower = unidentifiedName.toLowerCase();
         const trueLower = trueName.toLowerCase();
         const trueNoBonus = trueLower.replace(/^\s*\+[1-3]\s+/, "").trim();
-        return unidLower === trueLower || unidLower === trueNoBonus;
+        const trueNoParens = trueNoBonus.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s{2,}/g, " ").trim();
+        if (unidLower === trueLower || unidLower === trueNoBonus || unidLower === trueNoParens) return true;
+
+        const identifiedDesc = item.system?.identification?.identified?.data?.description?.value;
+        const sourceDesc = item._source?.system?.description?.value;
+        return Boolean(latent.originalDescription === undefined && identifiedDesc && sourceDesc === identifiedDesc);
     }
 
     /**
@@ -729,6 +734,9 @@ export class CacheConverterService {
         if (latent?.originalDescription !== undefined) {
             itemData.system.description ??= {};
             itemData.system.description.value = latent.originalDescription;
+        } else if (item.system?.identification?.identified?.data?.description?.value) {
+            itemData.system.description ??= {};
+            itemData.system.description.value = item.system.identification.identified.data.description.value;
         }
         if (latent?.originalImg) {
             itemData.img = latent.originalImg;

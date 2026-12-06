@@ -112,6 +112,15 @@ export function matchesPf2eSlotType(entry, slotType) {
     }
 }
 
+const PF2E_FIXTURE_OR_HARDWARE_RE = new RegExp(
+    "^(?:" +
+    "lock\\s*\\((?:poor|simple|average|good|superior)\\)|" +
+    "manacles\\s*\\((?:poor|simple|average|good|superior)\\)|" +
+    "(?:lock|manacles|fetters|door|portcullis|battering\\s+ram|ladder|anvil|spinning\\s+wheel|loom|cart|wagon|carriage|rowboat|galley|sailing\\s+ship|keelboat|longship|airship)\\b" +
+    ")",
+    "i"
+);
+
 /**
  * @param {object} entry
  * @returns {boolean}
@@ -126,6 +135,22 @@ export function isPf2eExcludedFromPool(entry) {
 
     const level = entry.system?.level?.value;
     if (typeof level === "number" && level > 20) return true;
+
+    const category = getPf2eCategory(entry);
+    const traits = Array.isArray(entry.system?.traits?.value)
+        ? entry.system.traits.value.map(t => String(t).toLowerCase())
+        : [];
+    if (category === "vehicle" || traits.includes("vehicular") || traits.includes("structure")) {
+        return true;
+    }
+
+    const rarity = getPf2eRarity(entry);
+    const isMundaneCommon = (!rarity || rarity === "common")
+        && !traits.includes("magical")
+        && !traits.includes("alchemical");
+    if (isMundaneCommon && type === "equipment" && PF2E_FIXTURE_OR_HARDWARE_RE.test(entry.name.trim())) {
+        return true;
+    }
 
     return false;
 }

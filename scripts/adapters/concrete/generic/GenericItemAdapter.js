@@ -490,6 +490,7 @@ export class GenericItemAdapter extends QuartermasterItemAdapter {
                 actorLink: false,
                 displayName: 50,
                 lockRotation: true,
+                locked: true,
                 sight: { enabled: false }
             }
         };

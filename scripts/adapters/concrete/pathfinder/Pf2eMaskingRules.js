@@ -82,6 +82,8 @@ const NAMED_ITEM_OVERRIDES = [
     [/\bmantle\s+of\b/i,              "Cloak"],
     [/\bwand\s+of\b/i,                "Carved Stick"],
     [/\bwayfinder\b/i,                 "Brass Compass"],
+    [/\bskeleton\s+keys?\b/i,          "Metal Key"],
+    [/\bspacious\s+pouch\b|\bbag\s+of\s+holding\b/i, "Leather Pouch"],
     [/\bholy\s+prayer\s+beads\b/i,     "Prayer Beads"],
 ];
 
@@ -277,9 +279,9 @@ export function detectPf2eMagical(itemMeta, { terrainTag } = {}) {
     const rarity = _getPf2eRarity(itemMeta);
     const rarityMagical = rarity !== "" && rarity !== "common" && rarity !== "none";
 
-    // Trait check: look for "magical" in system.traits.value[]
+    // Trait check: look for "magical" or "invested" in system.traits.value[]
     const traits = _getTraitValues(itemMeta);
-    const hasMagicalTrait = traits.includes("magical");
+    const hasMagicalTrait = traits.includes("magical") || traits.includes("invested");
 
     // Consumable classification
     const isScroll = type === "consumable" && category === "scroll";
@@ -318,7 +320,7 @@ export function detectPf2eMagical(itemMeta, { terrainTag } = {}) {
     }
 
     // Apply settings gates (same logic as DnD5e)
-    const isGearMagic = (rarityMagical || hasRunes) && !isScroll && !isConsumable;
+    const isGearMagic = (rarityMagical || hasMagicalTrait || hasRunes) && !isScroll && !isConsumable;
     if (isGearMagic && !obscureMagicalItems) {
         return { isMagical: false, baseItemName: null, mundaneDesc: null, obscuredImg: null };
     }
@@ -414,7 +416,8 @@ export function derivePf2eBaseItemName(itemMeta) {
     if (/\brod\b/i.test(nameLower) && type !== "weapon") return "Ornate Rod";
     if (/\bstaff\b/i.test(nameLower) && type !== "weapon") return "Wooden Staff";
 
-    // 5. Structural baseItem resolution (with self-reference guard)
+    // 5. Structural baseItem resolution (with self-reference & safe-noun guard)
+    const nameNoParensLower = rawName.replace(PARENTHETICAL_RE, " ").replace(/\s{2,}/g, " ").trim().toLowerCase();
     if (baseItem && typeof baseItem === "string") {
         const baseKey = baseItem.toLowerCase().trim();
         const compactKey = baseKey.replace(/[-_\s]/g, "");
@@ -424,10 +427,11 @@ export function derivePf2eBaseItemName(itemMeta) {
 
         const humanised = ItemMaskingHelper._capitalise(baseItem);
         const humanLower = humanised.toLowerCase();
-        const isSelfReferential = (humanLower === nameLower && /\s/.test(rawName))
+        const isSelfReferential = (humanLower === nameLower || humanLower === nameNoParensLower)
             || /\bof\b/i.test(humanised)
             || /(?:['’]s|s['’])\s+/i.test(humanised);
-        if (!isSelfReferential) {
+        const isSafeNoun = MUNDANE_WEAPON_ARMOR_RE.test(humanised) || SAFE_MUNDANE_NOUN_RE.test(humanised);
+        if (!isSelfReferential && isSafeNoun) {
             return humanised;
         }
     }
@@ -481,13 +485,19 @@ export function derivePf2eBaseItemName(itemMeta) {
     }
 
     // 11. No-Identity-Leak Invariant & Structural Metadata Fallback
-    // If candidate is empty, too short, or not a recognised physical mundane noun,
-    // resolve from PF2e structural metadata (usage slot → weapon/armor group → item type).
+    // If candidate is empty, too short, leaks the original item name, or is not a recognised
+    // physical mundane noun, resolve from PF2e structural metadata.
     const isRecognisedPhysicalNoun = SAFE_MUNDANE_NOUN_RE.test(stripped)
         || MUNDANE_WEAPON_ARMOR_RE.test(stripped);
+    const leaksOriginalName = stripped.toLowerCase() === nameLower
+        || (stripped.toLowerCase() === nameNoParensLower && !MUNDANE_WEAPON_ARMOR_RE.test(stripped));
 
-    if (!stripped || stripped.length < 3 || !isRecognisedPhysicalNoun) {
-        return _resolvePf2eStructuralFallback(itemMeta);
+    if (!stripped || stripped.length < 3 || !isRecognisedPhysicalNoun || leaksOriginalName) {
+        const fallback = _resolvePf2eStructuralFallback(itemMeta);
+        if (fallback && fallback.toLowerCase() !== nameLower && fallback.toLowerCase() !== nameNoParensLower) {
+            return fallback;
+        }
+        return "Curio";
     }
 
     return stripped;
@@ -765,18 +775,34 @@ function _stripPf2eToLatent(itemData, maskInfo) {
         latent.originalName = itemData.name;
     }
 
-    // Preserve identified.name for GM parenthetical view when runes/name are masked
-    if (latent.originalName || hasActiveRunes) {
+    // Stash original description and overwrite system.description.value so readers
+    // that bypass item.description never expose the unmasked magical prose.
+    const hasCustomMundaneDesc = maskInfo.mundaneDesc !== undefined
+        && maskInfo.mundaneDesc !== null
+        && maskInfo.mundaneDesc !== ""
+        && maskInfo.mundaneDesc !== currentDesc;
+    if (hasCustomMundaneDesc) {
+        latent.originalDescription = currentDesc;
+        system.description = {
+            ...(system.description ?? {}),
+            value: maskInfo.mundaneDesc
+        };
+    }
+
+    // Preserve identified.name and identified.data.description for GM / restoration
+    if (latent.originalName || hasActiveRunes || latent.originalDescription !== undefined) {
         system.identification.identified ??= {
             name: itemData.name,
             img: itemData.img ?? DEFAULT_ITEM_ICON,
             data: { description: { value: currentDesc } }
         };
-    }
-
-    // Stash original description
-    if (maskInfo.mundaneDesc && maskInfo.mundaneDesc !== currentDesc) {
-        latent.originalDescription = currentDesc;
+        if (latent.originalDescription !== undefined) {
+            system.identification.identified.data ??= {};
+            system.identification.identified.data.description ??= {};
+            if (!system.identification.identified.data.description.value) {
+                system.identification.identified.data.description.value = currentDesc;
+            }
+        }
     }
 
     // Stash original image if being replaced

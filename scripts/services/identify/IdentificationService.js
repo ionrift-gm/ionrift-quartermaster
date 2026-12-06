@@ -279,8 +279,15 @@ export class IdentificationService {
                 kind = "pf2e-native";
                 displayName = item.system?.identification?.identified?.name ?? item.name;
             }
+            const identifiedDesc = item.system?.identification?.identified?.data?.description?.value;
+            if (!latent?.originalDescription && identifiedDesc && updates["system.description.value"] === undefined) {
+                updates["system.description.value"] = identifiedDesc;
+            }
         }
         if (isPf2eFamily && latent) {
+            if (latent.originalDescription !== undefined && updates["system.description.value"] === undefined) {
+                updates["system.description.value"] = latent.originalDescription;
+            }
             if (latent.originalRarity) {
                 updates["system.traits.rarity"] = latent.originalRarity;
             }
