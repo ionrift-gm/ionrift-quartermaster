@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.13.4] - 2026-12-06
+
+### Changed
+- Placed loot cache tokens now spawn locked on the canvas.
+- Excluded vehicles, structures, and mundane items such as doors, locks, ladders, and anvils from Pathfinder 2e loot pools.
+
+### Fixed
+- Auto mask Pathfinder 2e item descriptions while unidentified (so sheets and tooltips do not leak magical item text before identification).
+- Masked Pathfinder 2e invested gear and tightened mundane fallback names so unidentified items do not leak their true names.
+
 ## [1.13.3] - 2026-11-18
 
 ### Fixed
