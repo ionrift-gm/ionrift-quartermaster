@@ -647,6 +647,7 @@ export class CacheGeneratorCanvasMethods {
             name: containerName,
             "texture.src": containerImg,
             lockRotation: true,
+            locked: true,
             sight: { enabled: false }
         };
 
@@ -659,11 +660,14 @@ export class CacheGeneratorCanvasMethods {
         await targetToken.document.update(tokenUpdates);
 
         if (targetActor) {
-            const ownerPerm = globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER ?? 3;
+            const isPf2eFamily = globalThis.game?.system?.id === "pf2e" || globalThis.game?.system?.id === "sf2e";
+            const defaultPerm = isPf2eFamily
+                ? (globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OBSERVER ?? 2)
+                : (globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER ?? 3);
             const actorUpdates = {
                 name: containerName,
                 img: containerImg,
-                "ownership.default": ownerPerm,
+                "ownership.default": defaultPerm,
                 [`flags.${MODULE_ID}.isQuartermasterCache`]: true
             };
 

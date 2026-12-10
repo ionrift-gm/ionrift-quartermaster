@@ -257,10 +257,17 @@ export class PF2eItemAdapter extends QuartermasterItemAdapter {
         const containerImg = result?.container?.img
             ?? "icons/containers/chest/chest-reinforced-steel.webp";
         const actorName = `Cache: ${label}`;
+        const observerPerm = globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OBSERVER ?? 2;
         return {
             name: actorName,
             type: "loot",
             img: containerImg,
+            ownership: { default: observerPerm },
+            flags: {
+                [MODULE_ID]: {
+                    isQuartermasterCache: true
+                }
+            },
             system: {
                 details: {
                     description: {
