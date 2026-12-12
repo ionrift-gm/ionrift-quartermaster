@@ -20,6 +20,10 @@ export function refreshOpenQuartermasterConfigApps() {
     }
 }
 
+globalThis.Hooks?.on?.("ionrift-economy.profileChanged", () => {
+    refreshOpenQuartermasterConfigApps();
+});
+
 /**
  * @param {object} definition
  * @param {string} definition.appId

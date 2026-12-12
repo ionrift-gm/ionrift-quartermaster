@@ -181,6 +181,8 @@
     "ionrift-quartermaster.config.lootGen.armourDropChance.label": "Armour Drop Chance",
     "ionrift-quartermaster.config.lootGen.distributeCoins.hint": "Convert cache gold into a randomized mix of cp, sp, ep, gp, and pp.",
     "ionrift-quartermaster.config.lootGen.distributeCoins.label": "Distribute Coinage",
+    "ionrift-quartermaster.config.lootGen.economyGovernor.hint": "Open Ionrift Economy to adjust World Prosperity, merchant trade spreads, and service fees.",
+    "ionrift-quartermaster.config.lootGen.economyGovernor.label": "Ionrift Economy",
     "ionrift-quartermaster.config.lootGen.genericArmorBonusConfig.hint": "Tier caps for generic +N body armor and shields in mastercraft caches. Independent of magic frequency and weapon bonuses.",
     "ionrift-quartermaster.config.lootGen.genericArmorBonusConfig.label": "Generic Armor Bonus Curve",
     "ionrift-quartermaster.config.lootGen.healingPotionFrequency.hint": "Scales consumable slots and healing picks per cache (1.0 moderate, 4.0 heavy). Requires healing potions in Loot Pool Sources.",

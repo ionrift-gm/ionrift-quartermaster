@@ -7,6 +7,13 @@ import { getQuartermasterAdapter } from "../../../adapters/getAdapter.js";
 import { QM_FEATURES } from "../../../data/QMFeatures.js";
 
 const supportsMagicalLootTuning = () => getQuartermasterAdapter().supports(QM_FEATURES.LATENT_MASKING);
+const isEconomyModuleActive = () => Boolean(globalThis.game?.modules?.get?.("ionrift-economy")?.active);
+
+class EconomyPopoutLauncher {
+    render() {
+        globalThis.game?.ionrift?.economy?.openConfig?.();
+    }
+}
 
 export const LootGenerationConfigApp = createQuartermasterConfigApp({
     appId: "qm-loot-generation-config",
@@ -16,10 +23,24 @@ export const LootGenerationConfigApp = createQuartermasterConfigApp({
     get savedMessage() { return game.i18n.localize("ionrift-quartermaster.config.lootGen.savedMessage"); },
     popouts: {
         ammoTypes: AmmoTypeConfigApp,
-        genericArmorBonus: GenericArmorBonusConfigApp
+        genericArmorBonus: GenericArmorBonusConfigApp,
+        openEconomy: EconomyPopoutLauncher
     },
     rows: [
         { type: "section", get label() { return game.i18n.localize("ionrift-quartermaster.config.lootGen.section.economy"); } },
+        {
+            key: "economyGovernor",
+            get label() { return game.i18n.localize("ionrift-quartermaster.config.lootGen.economyGovernor.label"); },
+            icon: "fas fa-globe",
+            get hint() { return game.i18n.localize("ionrift-quartermaster.config.lootGen.economyGovernor.hint"); },
+            type: "popout",
+            popout: "openEconomy",
+            summary: () => {
+                const profile = globalThis.game?.ionrift?.economy?.getProfile?.();
+                return profile ? `${profile.lootAbundance.toFixed(2)}x` : "";
+            },
+            visible: isEconomyModuleActive
+        },
         {
             key: "lootEconomy",
             get label() { return game.i18n.localize("ionrift-quartermaster.config.lootGen.lootEconomy.label"); },

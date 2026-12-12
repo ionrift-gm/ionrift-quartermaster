@@ -146,6 +146,21 @@ export class CacheGeneratorApp extends Application {
         this._dragEnterCount = 0;
         /** @type {number|undefined} Pool row index to refocus after a qty-step re-render. */
         this._qtyStepFocusIndex = undefined;
+        this._boundEconomyChanged = () => this._onEconomyProfileChanged();
+        globalThis.Hooks?.on?.("ionrift-economy.profileChanged", this._boundEconomyChanged);
+    }
+
+    _onEconomyProfileChanged() {
+        this._budgetMin = null;
+        this._budgetMax = null;
+        if (this.rendered) {
+            this.render(false);
+        }
+    }
+
+    async close(options = {}) {
+        globalThis.Hooks?.off?.("ionrift-economy.profileChanged", this._boundEconomyChanged);
+        return super.close?.(options);
     }
 
     /**
