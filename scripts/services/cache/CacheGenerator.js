@@ -81,7 +81,10 @@ export const __testables__ = {
     flavorEligibleForTheme: (entry, theme) => flavorEligibleForTheme(entry, theme),
     get FLAVOR_TERRAIN_MATCH_MULTIPLIER() { return FLAVOR_TERRAIN_MATCH_MULTIPLIER; },
     get FLAVOR_TERRAIN_SPECIFIC_BIAS() { return FLAVOR_TERRAIN_SPECIFIC_BIAS; },
-    applyBudgetFloor: (result, min, max) => CacheGenerator.applyBudgetFloor(result, min, max)
+    applyBudgetFloor: (result, min, max) => CacheGenerator.applyBudgetFloor(result, min, max),
+    resolveLootEconomy: () => CacheGenerator.resolveLootEconomy(),
+    getOwnerBudgetMultiplier: (ownerTheme) => CacheGenerator.getOwnerBudgetMultiplier(ownerTheme),
+    scaleBudgetBracket: (bracket, scale) => CacheGenerator.scaleBudgetBracket(bracket, scale)
 };
 
 /**
@@ -141,6 +144,63 @@ export class CacheGenerator {
     /** Slot types eligible for pairing and density padding. */
     static DRESSING_SLOT_TYPES = ["consumable", "mundane", "ammo"];
 
+    /** Fallback owner budget multipliers before cache-tables.json finishes loading. */
+    static DEFAULT_OWNER_BUDGET_MULTIPLIERS = Object.freeze({
+        unspecified: 1.0,
+        arcana: 1.0,
+        apothecary: 0.9,
+        armaments: 1.0,
+        implements: 0.6,
+        relics: 0.9,
+        abandoned: 0.15
+    });
+
+    /** Owner multiplier threshold at or below which unspent budget is never padded with raw coin. */
+    static NO_COIN_BRIDGE_OWNER_THRESHOLD = 0.25;
+
+    /**
+     * Resolve authoritative loot abundance multiplier.
+     * Prefers Ionrift Economy when active so the two sliders never double-multiply.
+     * @returns {number}
+     */
+    static resolveLootEconomy() {
+        const econMod = globalThis.game?.modules?.get?.("ionrift-economy");
+        if (econMod?.active) {
+            const mult = globalThis.game?.ionrift?.economy?.getLootMultiplier?.()
+                ?? econMod.api?.getLootMultiplier?.();
+            if (Number.isFinite(Number(mult)) && Number(mult) > 0) {
+                return Number(mult);
+            }
+        }
+        return Number(globalThis.game?.settings?.get?.(MODULE_ID, "lootEconomy") ?? 1.0) || 1.0;
+    }
+
+    /**
+     * Synchronously resolve budgetMultiplier for an owner theme.
+     * @param {string} [ownerTheme="unspecified"]
+     * @returns {number}
+     */
+    static getOwnerBudgetMultiplier(ownerTheme = "unspecified") {
+        const fromLoaded = this._tables?.ownerThemes?.[ownerTheme]?.budgetMultiplier;
+        if (Number.isFinite(Number(fromLoaded))) return Number(fromLoaded);
+        return this.DEFAULT_OWNER_BUDGET_MULTIPLIERS[ownerTheme] ?? 1.0;
+    }
+
+    /**
+     * Scale a raw tier budget bracket by a combined (ownerMultiplier * economy) factor.
+     * @param {{ min: number, max: number }} bracket
+     * @param {number} [scaleFactor=1.0]
+     * @returns {{ min: number, max: number }}
+     */
+    static scaleBudgetBracket(bracket, scaleFactor = 1.0) {
+        const scale = Number.isFinite(Number(scaleFactor)) ? Math.max(0.01, Number(scaleFactor)) : 1.0;
+        const rawMin = (Number(bracket?.min) || 0) * scale;
+        const rawMax = (Number(bracket?.max) || 0) * scale;
+        const min = rawMin > 0 ? Math.max(1, Math.round(rawMin)) : 0;
+        const max = Math.max(min + 1, Math.round(rawMax));
+        return { min, max };
+    }
+
     /**
      * Nominal capacity drives fill bar; generation budget may exceed it for armor.
      * @param {number} nominalCapacityLbs
@@ -155,8 +215,7 @@ export class CacheGenerator {
         const theme = options.theme ?? defaultTheme;
         const ownerTheme = options.ownerTheme ?? "unspecified";
 
-        // Economy multiplier (GM configurable, default 1.0)
-        const economy = game.settings?.get(MODULE_ID, "lootEconomy") ?? 1.0;
+        const economy = this.resolveLootEconomy();
         const magicMult = game.settings?.get(MODULE_ID, "magicFrequency") ?? 1.0;
 
         const tables = await this._loadTables();
@@ -175,14 +234,42 @@ export class CacheGenerator {
             return { gold: 0, items: [], container: null };
         }
 
-        // Effective budget for this cache.
-        // budgetMax caps the tier default from above (user set a ceiling).
-        // budgetMin raises it from below (user wants a richer cache than the tier default).
-        let effectiveBudget = (tierData.budgetCap ?? 150) * (ownerDef.budgetMultiplier ?? 1.0) * economy;
-        if (options.budgetMax !== null && options.budgetMax !== undefined) effectiveBudget = Math.min(effectiveBudget, options.budgetMax);
-        if (options.budgetMin !== null && options.budgetMin !== undefined) effectiveBudget = Math.max(effectiveBudget, Math.min(options.budgetMin, options.budgetMax ?? Infinity));
-        const budgetFloor = options.budgetMin ?? 0;
-        const hardCap = options.budgetMax !== null && options.budgetMax !== undefined;
+        const adapter = getQuartermasterAdapter();
+        const ownerMult = ownerDef.budgetMultiplier ?? 1.0;
+        const budgetScale = ownerMult * economy;
+        const baseBudgetCap = adapter.getTierBudgetCap?.(tier, tierData.budgetCap ?? 150)
+            ?? (tierData.budgetCap ?? 150);
+
+        let resolvedMin = options.budgetMin;
+        let resolvedMax = options.budgetMax;
+        if (options.budgetScaled !== true) {
+            if (resolvedMin !== null && resolvedMin !== undefined) {
+                resolvedMin = resolvedMin > 0 ? Math.max(1, Math.round(Number(resolvedMin) * budgetScale)) : 0;
+            }
+            if (resolvedMax !== null && resolvedMax !== undefined) {
+                const floorGuard = (resolvedMin !== null && resolvedMin !== undefined) ? resolvedMin + 1 : 1;
+                resolvedMax = Math.max(floorGuard, Math.round(Number(resolvedMax) * budgetScale));
+            }
+        }
+
+        let effectiveBudget = baseBudgetCap * budgetScale;
+        if (resolvedMin !== null && resolvedMin !== undefined && resolvedMax !== null && resolvedMax !== undefined) {
+            effectiveBudget = Math.max(resolvedMin, resolvedMax);
+        } else {
+            if (resolvedMax !== null && resolvedMax !== undefined) {
+                effectiveBudget = Math.min(effectiveBudget, resolvedMax);
+            }
+            if (resolvedMin !== null && resolvedMin !== undefined) {
+                effectiveBudget = Math.max(effectiveBudget, Math.min(resolvedMin, resolvedMax ?? Infinity));
+            }
+        }
+        const budgetFloor = resolvedMin ?? 0;
+        const hardCap = resolvedMax !== null && resolvedMax !== undefined;
+        const coinShare = this.COIN_ROLL_BUDGET_SHARE[tier] ?? 0.35;
+        const coinBridgeCap = ownerMult <= this.NO_COIN_BRIDGE_OWNER_THRESHOLD
+            ? 0
+            : Math.max(0, Math.round(effectiveBudget * coinShare));
+
         /** Item value only; coin is rolled separately and must not consume the item budget. */
         let itemSpentBudget = 0;
         const debug = game.settings?.get(MODULE_ID, "debug") === true;
@@ -199,6 +286,8 @@ export class CacheGenerator {
             meta: { 
                 tier, theme, ownerTheme, tierLabel: tierData.label, 
                 cacheLabel, economy,
+                ownerBudgetMultiplier: ownerMult,
+                coinBridgeCap,
                 mintBatch: foundry.utils.randomID(8)
             }
         };
@@ -213,7 +302,8 @@ export class CacheGenerator {
         // description paragraphs take priority over terrain phrases).
 
         // ── Gold: always roll, scaled by owner theme (does not reduce item budget) ──
-        const rawGold = await this._rollGold(tierData.goldDice);
+        const goldDice = adapter.getTierGoldDice?.(tier, tierData.goldDice) ?? tierData.goldDice;
+        const rawGold = await this._rollGold(goldDice);
         if (this._lastGoldRoll) {
             Object.defineProperty(result, "_goldRoll", {
                 value: this._lastGoldRoll,
@@ -222,12 +312,14 @@ export class CacheGenerator {
                 writable: true
             });
         }
-        result.gold = Math.max(0, Math.round(rawGold * (ownerDef.budgetMultiplier ?? 1.0) * economy));
+        result.gold = Math.max(0, Math.round(rawGold * ownerMult * economy));
         if (hardCap && effectiveBudget > 0) {
-            const share = this.COIN_ROLL_BUDGET_SHARE[tier] ?? 0.25;
-            result.gold = Math.min(result.gold, Math.round(effectiveBudget * share));
+            result.gold = Math.min(result.gold, Math.round(effectiveBudget * coinShare));
         }
-        result.meta.budgetMin = options.budgetMin ?? 0;
+        result.meta.budgetMin = budgetFloor;
+        if (resolvedMax !== null && resolvedMax !== undefined) {
+            result.meta.budgetMax = resolvedMax;
+        }
         if (options.budgetMax !== null && options.budgetMax !== undefined) {
             result.meta.budgetMax = options.budgetMax;
         }
@@ -583,7 +675,9 @@ export class CacheGenerator {
                 }
 
                 if (overGeneration) {
-                    const filler = Math.floor(totalItemPrice * 0.5);
+                    const filler = ownerMult <= this.NO_COIN_BRIDGE_OWNER_THRESHOLD
+                        ? 0
+                        : Math.floor(totalItemPrice * 0.5);
                     result.gold += filler;
                     itemSpentBudget += filler;
                     if (effectiveSlotType === "mastercraft") {
@@ -622,8 +716,10 @@ export class CacheGenerator {
                     });
                 }
             } else {
-                // Nothing useful in this slot -- coin filler (does not consume item budget)
-                const filler = Math.floor(goldFillerFloor * (0.5 + Math.random()));
+                // Empty slot fallback coin scales with owner and economy; junk origins stay empty.
+                const filler = ownerMult <= this.NO_COIN_BRIDGE_OWNER_THRESHOLD
+                    ? 0
+                    : Math.floor(goldFillerFloor * budgetScale * (0.5 + Math.random()));
                 result.gold += filler;
                 if (effectiveSlotType === "mastercraft") {
                     result.meta.mastercraftSlots.empty++;
@@ -723,14 +819,10 @@ export class CacheGenerator {
         // Call signature: (result, options) - result.meta.mintBatch is the batch identity key.
         Hooks.callAll("ionrift-quartermaster.cacheGenerated", result, options);
 
-        // Budget floor: if a minimum was dialled in and total value fell short, bridge with gold
+        // Budget floor: reconcile rolled coin with capped coin-bridge policy
         const itemValue = result.items.reduce((sum, i) => sum + (i.price ?? 0), 0);
         result.meta.preFloorGold = result.gold;
-        const totalCacheValue = result.gold + itemValue;
-        if (budgetFloor > 0 && totalCacheValue < budgetFloor) {
-            result.gold += Math.round(budgetFloor - totalCacheValue);
-        }
-        this._syncCacheCoinage(result);
+        this.applyBudgetFloor(result, budgetFloor, resolvedMax ?? null);
 
         if (debug) {
             const scrollLines = result.items.filter(i => i.spellName);

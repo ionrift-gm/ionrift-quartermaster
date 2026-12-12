@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../../../data/moduleId.js";
+import { getQuartermasterAdapter } from "../../../adapters/getAdapter.js";
 
 export class CacheCoinageLogic {
 
@@ -13,7 +14,8 @@ export class CacheCoinageLogic {
     /**
      * Reconcile rolled coin with the cache budget floor after the GM changes
      * the budget bracket. Uses {@link meta.preFloorGold} so floor padding can
-     * be added or removed without a full regen.
+     * be added or removed without a full regen. Respects {@link meta.coinBridgeCap}
+     * when present so junk or low-multiplier caches do not pad shortfalls with raw coin.
      *
      * @param {Object} cacheResult
      * @param {number} [budgetMin=0]
@@ -32,7 +34,12 @@ export class CacheCoinageLogic {
 
         let gold = preFloor;
         if (floor > 0 && preFloor + itemValue < floor) {
-            gold = floor - itemValue;
+            const neededBridge = (floor - itemValue) - preFloor;
+            const bridgeCap = cacheResult.meta?.coinBridgeCap;
+            const appliedBridge = (bridgeCap !== undefined && bridgeCap !== null && Number.isFinite(Number(bridgeCap)))
+                ? Math.max(0, Math.min(neededBridge, Number(bridgeCap)))
+                : neededBridge;
+            gold = preFloor + appliedBridge;
         }
 
         cacheResult.gold = Math.max(0, Math.round(gold));
@@ -50,31 +57,38 @@ export class CacheCoinageLogic {
     static _syncCacheCoinage(cacheResult) {
         if (!cacheResult) return;
         if (cacheResult.gold > 0 && game.settings.get(MODULE_ID, "distributeCoins") !== false) {
-            cacheResult.coinage = this._distributeCoinage(cacheResult.gold);
+            const tier = cacheResult.meta?.tier ?? 1;
+            cacheResult.coinage = this._distributeCoinage(cacheResult.gold, { tier });
         } else {
             delete cacheResult.coinage;
         }
     }
 
     /**
-     * Splits a raw GP value into a randomized mix of standard 5e coin denominations.
+     * Splits a raw GP value into a randomized mix of system-appropriate coin denominations.
+     * Platinum is reserved for Tier 2+ (at 25+ gp) or high-value hoards (100+ gp).
+     * Electrum is emitted only on systems whose adapter advertises electrum support.
      */
-    static _distributeCoinage(totalGp) {
+    static _distributeCoinage(totalGp, options = {}) {
         if (!totalGp || totalGp <= 0) return null;
 
         let remainingCp = Math.floor(totalGp * 100);
         const coins = { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 };
+        const tier = Number(options.tier) || 0;
+        const allowElectrum = options.allowElectrum
+            ?? (getQuartermasterAdapter()?.supportsElectrum?.() ?? false);
 
-        // 1. PP alloc (only sometimes when large enough)
-        if (remainingCp >= 1000 && Math.random() < 0.6) {
+        // 1. PP alloc (Tier 2+ at 25+ gp, or any hoard >= 100 gp)
+        const canMintPp = (tier >= 2 && remainingCp >= 2500) || remainingCp >= 10000;
+        if (canMintPp && Math.random() < 0.6) {
             const maxPp = Math.floor(remainingCp / 1000);
             const ppAlloc = Math.floor(maxPp * (0.1 + Math.random() * 0.4));
             coins.pp = ppAlloc;
             remainingCp -= (ppAlloc * 1000);
         }
 
-        // 2. EP alloc (rarely, small amounts)
-        if (remainingCp >= 50 && Math.random() < 0.2) {
+        // 2. EP alloc (systems with electrum only, small amounts)
+        if (allowElectrum && remainingCp >= 50 && Math.random() < 0.2) {
             const epAlloc = Math.floor(Math.random() * 10) + 1;
             const cost = epAlloc * 50;
             if (cost <= remainingCp * 0.2) {

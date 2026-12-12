@@ -24,7 +24,12 @@ export const LootGenerationConfigApp = createQuartermasterConfigApp({
             key: "lootEconomy",
             get label() { return game.i18n.localize("ionrift-quartermaster.config.lootGen.lootEconomy.label"); },
             icon: "fas fa-scale-balanced",
-            get hint() { return game.i18n.localize("ionrift-quartermaster.config.lootGen.lootEconomy.hint"); },
+            get hint() {
+                const econActive = Boolean(globalThis.game?.modules?.get?.("ionrift-economy")?.active);
+                return econActive
+                    ? game.i18n.localize("ionrift-quartermaster.config.lootGen.lootEconomy.economyActiveHint")
+                    : game.i18n.localize("ionrift-quartermaster.config.lootGen.lootEconomy.hint");
+            },
             type: "range",
             min: 0.25,
             max: 3,

@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../../../data/moduleId.js";
+import { getQuartermasterAdapter } from "../../../adapters/getAdapter.js";
 
 import { ItemPoolResolver } from "../../loot/ItemPoolResolver.js";
 import { TerrainDataRegistry } from "../../loot/TerrainDataRegistry.js";
@@ -400,13 +401,18 @@ export class CachePhaseAndMintMethods {
         const ownerDef = tables.ownerThemes?.[ownerTheme] ?? tables.ownerThemes?.unspecified;
         if (!tierData) return cacheResult;
 
-        const economy = game.settings.get(MODULE_ID, "lootEconomy") ?? 1.0;
-        const rawGold = await this._rollGold(tierData.goldDice);
+        const adapter = getQuartermasterAdapter();
+        const economy = this.resolveLootEconomy();
+        const goldDice = adapter.getTierGoldDice?.(tier, tierData.goldDice) ?? tierData.goldDice;
+        const rawGold = await this._rollGold(goldDice);
         cacheResult.gold = Math.max(
             0,
             Math.round(rawGold * (ownerDef?.budgetMultiplier ?? 1.0) * economy)
         );
-        if (cacheResult.meta) cacheResult.meta.preFloorGold = cacheResult.gold;
+        if (cacheResult.meta) {
+            cacheResult.meta.economy = economy;
+            cacheResult.meta.preFloorGold = cacheResult.gold;
+        }
         return this.applyBudgetFloor(
             cacheResult,
             cacheResult.meta?.budgetMin ?? 0,

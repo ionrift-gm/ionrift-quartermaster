@@ -84,6 +84,16 @@ export function nearestBracketIndex(brackets, gp) {
     return best;
 }
 
+export function resolveScaledTierBrackets(tier, ownerTheme = "unspecified") {
+    const adapter = getQuartermasterAdapter();
+    const adapterBrackets = adapter?.getTierBudgetBrackets?.() ?? TIER_BUDGET_BRACKETS;
+    const rawBrackets = adapterBrackets[tier] ?? adapterBrackets[1] ?? TIER_BUDGET_BRACKETS[1];
+    const ownerMult = CacheGenerator.getOwnerBudgetMultiplier(ownerTheme);
+    const economy = CacheGenerator.resolveLootEconomy();
+    const scale = ownerMult * economy;
+    return rawBrackets.map((b) => CacheGenerator.scaleBudgetBracket(b, scale));
+}
+
 
 /**
  * Cache Generator UI.
@@ -229,9 +239,9 @@ export class CacheGeneratorApp extends Application {
             { id: "abandoned",   label: game.i18n.localize("ionrift-quartermaster.cacheGenerator.themeAbandoned"), desc: game.i18n.localize("ionrift-quartermaster.cacheGenerator.themeAbandonedDesc") }
         ].map(t => ({ ...t, selected: t.id === currentOwnerTheme }));
 
-        const brackets = TIER_BUDGET_BRACKETS[tier] ?? TIER_BUDGET_BRACKETS[1];
+        const brackets = resolveScaledTierBrackets(tier, currentOwnerTheme);
         const bracketIndex = this._resolveBudgetBracketIndex(tier, brackets);
-        const activeBracket = brackets[bracketIndex];
+        const activeBracket = brackets[bracketIndex] ?? brackets[0];
         const budgetMin = this._budgetMin ?? activeBracket.min;
         const budgetMax = this._budgetMax ?? activeBracket.max;
         const budgetBrackets = brackets.map((b, i) => ({
@@ -335,20 +345,30 @@ export class CacheGeneratorApp extends Application {
             this._budgetMin = null;
             this._budgetMax = null;
             this._budgetBracketIndex = null;
-            if (this._currentResult) this._onGenerate();
+            if (this._currentResult) {
+                this._onGenerate();
+            } else {
+                this.render();
+            }
         });
         html.find("select[name='theme']").change(e => {
             game.settings.set(MODULE_ID, "defaultCacheTheme", e.target.value);
             if (this._currentResult) this._onGenerate();
         });
 
-        // Live update guidance text for owner theme + persist + auto-reroll
+        // Live update guidance text and scaled budget segments for owner theme + persist + auto-reroll
         html.find("select[name='ownerTheme']").change(e => {
             const val = e.target.value;
             html.find(".guidance-text").hide();
             html.find(`.guidance-text.guidance-${val}`).css("display", "inline");
             game.settings.set(MODULE_ID, "defaultCacheOwnerTheme", val);
-            if (this._currentResult) this._onGenerate();
+            this._budgetMin = null;
+            this._budgetMax = null;
+            if (this._currentResult) {
+                this._onGenerate();
+            } else {
+                this.render();
+            }
         });
 
         html.find(".budget-segment").click(this._onBudgetSegmentClick.bind(this));
@@ -557,19 +577,13 @@ export class CacheGeneratorApp extends Application {
         const theme      = formData.theme                || "dungeon";
         const ownerTheme = formData.ownerTheme           || "unspecified";
 
-        // Budget overrides: explicit drag state → form hidden inputs → tier defaults.
-        // The footer (hidden inputs) doesn't exist on first generate, so we always
-        // have a tier-appropriate fallback to ensure the pill position is respected.
-        const tierBudgetDefaults = {
-            1: { min: 50,   max: 500   },
-            2: { min: 200,  max: 1500  },
-            3: { min: 800,  max: 5000  },
-            4: { min: 2000, max: 15000 }
-        };
-        const tbd = tierBudgetDefaults[tier] ?? tierBudgetDefaults[2];
-        const budgetMin = this._budgetMin ?? (formData.budgetMin ? parseInt(formData.budgetMin) : tbd.min);
-        const budgetMax = this._budgetMax ?? (formData.budgetMax ? parseInt(formData.budgetMax) : tbd.max);
-
+        const brackets = resolveScaledTierBrackets(tier, ownerTheme);
+        const bracketIndex = this._resolveBudgetBracketIndex(tier, brackets);
+        const activeBracket = brackets[bracketIndex] ?? brackets[0];
+        const budgetMin = this._budgetMin ?? activeBracket.min;
+        const budgetMax = this._budgetMax ?? activeBracket.max;
+        this._budgetMin = budgetMin;
+        this._budgetMax = budgetMax;
 
         this._generating = true;
         this._advisory   = null;
@@ -579,7 +593,7 @@ export class CacheGeneratorApp extends Application {
         try {
             this._currentResult = await CacheGenerator.generate({
                 tier, theme, ownerTheme, silent: true,
-                budgetMin, budgetMax
+                budgetMin, budgetMax, budgetScaled: true
             });
             [this._advisory] = await Promise.all([
                 ProgressionAdvisor.advise(tier, this._currentResult),

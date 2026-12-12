@@ -8,25 +8,40 @@ export class WorkshopItemFactory {
      * @returns {Object} Normalized item data ready for creation
      */
     static normalize(itemData) {
+        const adapter = getQuartermasterAdapter();
         const data = foundry.utils.deepClone(
-            getQuartermasterAdapter().normalizeItemData(itemData)
+            adapter.normalizeItemData(itemData)
         );
         data.system = data.system || {};
 
         // Price normalization
-        if (data.system.price === undefined || data.system.price === null || (typeof data.system.price === 'object' && !data.system.price.value)) {
-            data.system.price = this._inferPrice(data.type, data.system.rarity);
+        const hasPriceValue = data.system.price !== undefined
+            && data.system.price !== null
+            && !(typeof data.system.price === "object" && (data.system.price.value === undefined || data.system.price.value === null));
+        if (!hasPriceValue) {
+            const rarity = data.system.rarity ?? data.system.traits?.rarity;
+            const inferred = this._inferPrice(data.type, rarity);
+            data.system.price = typeof adapter.buildNormalizedPrice === "function"
+                ? adapter.buildNormalizedPrice(inferred.value)
+                : inferred;
         }
 
         // Weight normalization
-        if (data.system.weight === undefined || data.system.weight === null) {
+        if ((data.system.weight === undefined || data.system.weight === null) && data.system.bulk === undefined) {
             data.system.weight = this._inferWeight(data.type);
         }
 
-        // Economy adjustment (optional integration)
-        const economy = game.modules.get("ionrift-economy");
-        if (economy?.active && economy.api?.adjustPrice && data.system.price?.value) {
-            data.system.price.value = economy.api.adjustPrice(data.system.price.value);
+        // Economy adjustment (schema-safe via ionrift-economy adapter)
+        const economyModule = globalThis.game?.modules?.get?.("ionrift-economy");
+        const economyApi = economyModule?.active
+            ? (globalThis.game?.ionrift?.economy ?? economyModule.api)
+            : null;
+        if (economyApi && data.system.price) {
+            if (typeof economyApi.adjustItemPriceData === "function") {
+                economyApi.adjustItemPriceData(data, { mode: "loot" });
+            } else if (typeof economyApi.adjustPrice === "function" && typeof data.system.price.value === "number") {
+                data.system.price.value = economyApi.adjustPrice(data.system.price.value);
+            }
         }
 
         return data;

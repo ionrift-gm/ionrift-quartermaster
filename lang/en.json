@@ -186,6 +186,7 @@
     "ionrift-quartermaster.config.lootGen.healingPotionFrequency.hint": "Scales consumable slots and healing picks per cache (1.0 moderate, 4.0 heavy). Requires healing potions in Loot Pool Sources.",
     "ionrift-quartermaster.config.lootGen.healingPotionFrequency.label": "Healing Potion Frequency",
     "ionrift-quartermaster.config.lootGen.lead": "Cache value, consumable drops, ammunition, and coin distribution.",
+    "ionrift-quartermaster.config.lootGen.lootEconomy.economyActiveHint": "Governed by Ionrift Economy while active. Adjust Loot Abundance or World Prosperity in Ionrift Economy settings.",
     "ionrift-quartermaster.config.lootGen.lootEconomy.hint": "Scales the value of generated caches. Below 1.0 for scarce games. Above 1.0 for high-fantasy treasure runs.",
     "ionrift-quartermaster.config.lootGen.lootEconomy.label": "Loot Abundance",
     "ionrift-quartermaster.config.lootGen.magicAmmoFrequency.hint": "How often +1/+2/+3 ammunition appears. Independent of Magic Frequency.",

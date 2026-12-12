@@ -352,5 +352,68 @@ export class PF2eItemAdapter extends QuartermasterItemAdapter {
         return data;
     }
 
+    supportsElectrum() { return false; }
+
+    buildNormalizedPrice(gp) {
+        let remainingCp = Math.max(0, Math.round((Number(gp) || 0) * 100));
+        const coins = {};
+        const gpPart = Math.floor(remainingCp / 100);
+        if (gpPart > 0) {
+            coins.gp = gpPart;
+            remainingCp -= gpPart * 100;
+        }
+        const spPart = Math.floor(remainingCp / 10);
+        if (spPart > 0) {
+            coins.sp = spPart;
+            remainingCp -= spPart * 10;
+        }
+        if (remainingCp > 0) {
+            coins.cp = remainingCp;
+        }
+        if (Object.keys(coins).length === 0) {
+            coins.gp = 0;
+        }
+        return { value: coins };
+    }
+
+    getTierBudgetBrackets() {
+        return {
+            1: [
+                { min: 10, max: 30 },
+                { min: 30, max: 65 },
+                { min: 65, max: 110 },
+                { min: 110, max: 160 }
+            ],
+            2: [
+                { min: 120, max: 280 },
+                { min: 280, max: 500 },
+                { min: 500, max: 800 },
+                { min: 800, max: 1200 }
+            ],
+            3: [
+                { min: 700, max: 1500 },
+                { min: 1500, max: 2800 },
+                { min: 2800, max: 4500 },
+                { min: 4500, max: 6500 }
+            ],
+            4: [
+                { min: 3000, max: 7000 },
+                { min: 7000, max: 13000 },
+                { min: 13000, max: 22000 },
+                { min: 22000, max: 35000 }
+            ]
+        };
+    }
+
+    getTierGoldDice(tier, fallbackDice) {
+        const pf2eDice = { 1: "1d6", 2: "2d6*5", 3: "3d6*25", 4: "4d6*100" };
+        return pf2eDice[Number(tier)] ?? fallbackDice;
+    }
+
+    getTierBudgetCap(tier, fallbackCap) {
+        const pf2eCaps = { 1: 45, 2: 350, 3: 1800, 4: 8000 };
+        return pf2eCaps[Number(tier)] ?? fallbackCap;
+    }
+
     getScrollForgeRules() { return PF2eScrollForge; }
 }

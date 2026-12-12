@@ -156,5 +156,7 @@ export class DnD5eItemAdapter extends QuartermasterItemAdapter {
         return data;
     }
 
+    supportsElectrum() { return true; }
+
     getScrollForgeRules() { return DnD5eScrollForge; }
 }

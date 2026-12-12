@@ -365,6 +365,77 @@ export class QuartermasterItemAdapter {
     normalizeItemData(itemData) { return itemData; }
 
     /**
+     * Whether coin distribution may include electrum pieces (ep).
+     * @returns {boolean}
+     */
+    supportsElectrum() { return false; }
+
+    /**
+     * Build a system-valid system.price block from a scalar GP value.
+     * @param {number} gp
+     * @returns {object}
+     */
+    buildNormalizedPrice(gp) {
+        return {
+            value: Math.max(0, Number(gp) || 0),
+            denomination: "gp"
+        };
+    }
+
+    /**
+     * Discrete cache budget windows per tier before ownerTheme and economy scaling.
+     * @returns {Record<number, Array<{ min: number, max: number }>>}
+     */
+    getTierBudgetBrackets() {
+        return {
+            1: [
+                { min: 50, max: 150 },
+                { min: 150, max: 300 },
+                { min: 300, max: 450 },
+                { min: 450, max: 500 }
+            ],
+            2: [
+                { min: 200, max: 450 },
+                { min: 450, max: 750 },
+                { min: 750, max: 1100 },
+                { min: 1100, max: 1500 }
+            ],
+            3: [
+                { min: 800, max: 1800 },
+                { min: 1800, max: 3200 },
+                { min: 3200, max: 4200 },
+                { min: 4200, max: 5000 }
+            ],
+            4: [
+                { min: 2000, max: 5000 },
+                { min: 5000, max: 8000 },
+                { min: 8000, max: 11000 },
+                { min: 11000, max: 15000 }
+            ]
+        };
+    }
+
+    /**
+     * Base coin dice formula for a cache tier.
+     * @param {number} _tier
+     * @param {string} fallbackDice
+     * @returns {string}
+     */
+    getTierGoldDice(_tier, fallbackDice) {
+        return fallbackDice;
+    }
+
+    /**
+     * Default unbracketed item budget ceiling for a cache tier.
+     * @param {number} _tier
+     * @param {number} fallbackCap
+     * @returns {number}
+     */
+    getTierBudgetCap(_tier, fallbackCap) {
+        return fallbackCap;
+    }
+
+    /**
      * Scroll Forge rules for this system, or null when unsupported.
      * @returns {object|null}
      */
