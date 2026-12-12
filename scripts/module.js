@@ -267,6 +267,8 @@ Hooks.on('ready', () => {
 
     game.ionrift.workshop.identification = IdentificationService;
     game.ionrift.workshop.identify = (item, opts) => IdentificationService.identify(item, opts);
+    game.ionrift.workshop.appraiseItem = (item, opts) =>
+        game.ionrift.quartermaster?.appraisal?.identifyWithAppraisalFee?.(item, opts);
     game.ionrift.workshop.getLatentSummary = (item) => IdentificationService.getLatentSummary(item);
     game.ionrift.workshop.priceMasker = PriceMasker;
     game.ionrift.workshop.renderItemPrice = (item) => PriceMasker.render(item);
@@ -677,4 +679,41 @@ Hooks.on("getActorSheetHeaderButtons", (sheet, buttons) => {
         });
     }
 });
+
+// Paid NPC appraisal header button on unidentified item sheets when Ionrift Economy is active
+Hooks.on("getItemSheetHeaderButtons", (sheet, buttons) => {
+    if (!game.user.isGM) return;
+    const appraisal = game.ionrift?.quartermaster?.appraisal;
+    const item = sheet?.item ?? sheet?.document;
+    if (!appraisal?.isEconomyActive?.() || !appraisal.canAppraise(item)) return;
+
+    const fee = appraisal.computeAppraisalFee(item);
+    buttons.unshift({
+        label: game.i18n.format("ionrift-quartermaster.sheetHeader.chargeAppraisal", { fee: fee.formatted }),
+        class: "ionrift-qm-appraise-header-btn",
+        icon: "fas fa-coins",
+        onclick: async () => {
+            await appraisal.identifyWithAppraisalFee(item);
+        }
+    });
+});
+
+Hooks.on("getHeaderControlsApplicationV2", (app, controls) => {
+    if (!game.user.isGM) return;
+    const item = app?.item ?? app?.document;
+    if (!item || item.documentName !== "Item") return;
+    const appraisal = game.ionrift?.quartermaster?.appraisal;
+    if (!appraisal?.isEconomyActive?.() || !appraisal.canAppraise(item)) return;
+
+    const fee = appraisal.computeAppraisalFee(item);
+    controls.push({
+        icon: "fas fa-coins",
+        label: game.i18n.format("ionrift-quartermaster.sheetHeader.chargeAppraisal", { fee: fee.formatted }),
+        action: "ionriftChargeAppraisal",
+        onClick: async () => {
+            await appraisal.identifyWithAppraisalFee(item);
+        }
+    });
+});
+
 

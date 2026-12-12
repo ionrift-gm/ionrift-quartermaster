@@ -5,6 +5,7 @@ import { ProgressionSeeder } from "../services/progression/ProgressionSeeder.js"
 import { ProgressionAdvisor } from "../services/progression/ProgressionAdvisor.js";
 import { ScrollForge } from "../services/scroll/ScrollForge.js";
 import { CacheConverterService } from "../services/cache/CacheConverterService.js";
+import { AppraisalFeeService } from "../services/identify/AppraisalFeeService.js";
 import { createQuartermasterAdapter } from "../adapters/adapterFactory.js";
 import { QM_FEATURES } from "../data/QMFeatures.js";
 import { MODULE_ID, MODULE_LABEL } from "../data/moduleId.js";
@@ -28,7 +29,8 @@ export function createQuartermasterContext() {
         ledger: SignatureLedger,
         seeder: ProgressionSeeder,
         advisor: ProgressionAdvisor,
-        scrollForge: ScrollForge
+        scrollForge: ScrollForge,
+        appraisal: AppraisalFeeService
     };
 
     exposeQuartermasterApi(ctx);
@@ -47,7 +49,8 @@ export function exposeQuartermasterApi(ctx) {
         ledger: ctx.ledger,
         seeder: ctx.seeder,
         advisor: ctx.advisor,
-        scrollForge: ctx.scrollForge
+        scrollForge: ctx.scrollForge,
+        appraisal: ctx.appraisal
     };
 
     if (!ctx.adapter.supports(QM_FEATURES.LOOT_CACHE)) {
