@@ -536,6 +536,10 @@ Hooks.on("updateActor", (actor, changes, options, userId) => {
     CacheConverterService.handleActorDeathUpdate(actor, changes, options, userId);
 });
 
+Hooks.on("createToken", (tokenDoc, options, userId) => {
+    CacheConverterService.handleContainerTokenCreated(tokenDoc, options, userId);
+});
+
 Hooks.on("updateCombatant", (combatant, changes, options, userId) => {
     CacheConverterService.handleCombatantUpdate(combatant, changes, options, userId);
 });
@@ -552,9 +556,10 @@ Hooks.on("deleteItem", (item, options, userId) => {
     CacheConverterService.handleDeathStatusRemoved(item, options, userId);
 });
 
-// Windfall Logger for Signature Items + PF2e dead condition mystification
+// Windfall Logger for Signature Items + PF2e dead condition & container mystification
 Hooks.on("createItem", async (item, options, userId) => {
     CacheConverterService.handleDeathStatusOrCondition(item, options, userId);
+    CacheConverterService.handleContainerItemCreated(item, options, userId);
 
     if (game.user.id !== userId) return; // Only process on the creating client
     if (!item.parent || item.parent.documentName !== "Actor") return;

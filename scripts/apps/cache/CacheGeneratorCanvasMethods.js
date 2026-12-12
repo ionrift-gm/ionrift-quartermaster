@@ -1,4 +1,5 @@
 import { CacheGenerator } from "../../services/cache/CacheGenerator.js";
+import { CacheConverterService } from "../../services/cache/CacheConverterService.js";
 import { SignatureLedger } from "../../services/progression/SignatureLedger.js";
 import { ItemResolutionPipeline } from "../../services/workshop/ItemResolutionPipeline.js";
 import { SquashMerger } from "../../services/packs/SquashMerger.js";
@@ -723,6 +724,15 @@ export class CacheGeneratorCanvasMethods {
             await piles.addItems(targetToken, pileItems);
         } else if (targetActor) {
             await targetActor.createEmbeddedDocuments("Item", pileItems);
+        }
+
+        if (CacheConverterService.isAutoMystifyContainersEnabled()
+            && CacheConverterService.isEligibleAutoMystifyContainer(targetToken)) {
+            await CacheConverterService.convertContainer(targetToken, {
+                silent: true,
+                setupItemPiles: false,
+                skipPromoted: true
+            });
         }
 
         Logger.info(MODULE_LABEL, `Populated container ${containerName} (${targetToken.id}) with ${pileItems.length} items.`);

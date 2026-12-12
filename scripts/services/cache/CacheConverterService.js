@@ -154,6 +154,49 @@ export class CacheConverterService {
     }
 
     /**
+     * Checks whether automatic mystification for placed or stocked containers is enabled.
+     * @returns {boolean}
+     */
+    static isAutoMystifyContainersEnabled() {
+        if (!game.user?.isGM) return false;
+        const adapter = getQuartermasterAdapter();
+        if (!adapter?.supports(QM_FEATURES.LATENT_MASKING)) return false;
+        try {
+            const val = game.settings?.get?.(MODULE_ID, "autoMystifyContainers");
+            return val ?? true;
+        } catch {
+            return true;
+        }
+    }
+
+    /**
+     * Determines whether an actor or token should be automatically mystified as
+     * a loot container when placed on a scene or stocked by the GM. Excludes
+     * merchants and vaults so shop inventories stay readable.
+     *
+     * @param {Actor|Token|TokenDocument|string} target
+     * @returns {boolean}
+     */
+    static isEligibleAutoMystifyContainer(target) {
+        if (!CacheConverterService.isConvertibleContainer(target)) return false;
+        const { actor, token } = CacheConverterService.resolveTarget(target);
+        if (!actor) return false;
+
+        const lootSheetType = String(actor.system?.lootSheetType ?? "").trim().toLowerCase();
+        if (lootSheetType === "merchant") return false;
+
+        const doc = token?.document ?? token;
+        const ipType = String(
+            actor.flags?.["item-piles"]?.data?.type
+            ?? doc?.flags?.["item-piles"]?.data?.type
+            ?? ""
+        ).trim().toLowerCase();
+        if (ipType === "merchant" || ipType === "vault") return false;
+
+        return true;
+    }
+
+    /**
      * Checks whether automatic corpse mystification on creature death is enabled.
      * @returns {boolean}
      */
@@ -215,6 +258,46 @@ export class CacheConverterService {
         });
     }
 
+    static _canAutoMystifyContainerEvent(userId) {
+        if (!game.user?.isGM) return false;
+        if (game.users?.activeGM && game.users.activeGM.id !== game.user.id) return false;
+        if (userId) {
+            const creator = game.users?.get?.(userId);
+            if (creator && !creator.isGM) return false;
+        }
+        return CacheConverterService.isAutoMystifyContainersEnabled();
+    }
+
+    static _buildContainerItemMaskEntry(item, adapter, isPf2eFamily, { skipPromoted = false } = {}) {
+        const qmFlags = item.flags?.[MODULE_ID] ?? {};
+        if (qmFlags.cursedMeta?.lure) return null;
+        if (skipPromoted && qmFlags.latentMagic?.promoted) return null;
+
+        const hasActiveLatent = Boolean(qmFlags.latentMagic && !qmFlags.latentMagic.promoted);
+        if (hasActiveLatent && !CacheConverterService._needsPf2eRemask(item, qmFlags, isPf2eFamily)) {
+            return null;
+        }
+
+        const itemData = CacheConverterService._buildUnmaskedItemSnapshot(item, qmFlags.latentMagic);
+        const mask = adapter.detectMagicalForCache(itemData);
+        if (!mask?.isMagical) return null;
+
+        const update = adapter.buildMaskUpdate(
+            hasActiveLatent ? CacheConverterService._wrapItemForRemask(item, itemData) : item,
+            mask
+        );
+        if (!update) return null;
+
+        return {
+            update,
+            detail: {
+                id: item.id,
+                originalName: itemData.name || item.name,
+                maskedName: mask.baseItemName ?? item.name
+            }
+        };
+    }
+
     /**
      * Converts an existing container actor or token into a Quartermaster Cache by
      * mystifying all contained magical items in-place.
@@ -223,6 +306,7 @@ export class CacheConverterService {
      * @param {object} [options]
      * @param {boolean} [options.silent=false]
      * @param {boolean} [options.setupItemPiles=true]
+     * @param {boolean} [options.skipPromoted=false]
      * @returns {Promise<{ actor: Actor, count: number, items: Array }|null>}
      */
     static async convertContainer(target, options = {}) {
@@ -240,47 +324,31 @@ export class CacheConverterService {
         const adapter = getQuartermasterAdapter();
         const items = actor.items?.contents ?? (actor.items ? Array.from(actor.items) : []);
         const isPf2eFamily = game.system?.id === "pf2e" || game.system?.id === "sf2e";
+        const skipPromoted = Boolean(options.skipPromoted);
         const updates = [];
         const obscuredDetails = [];
 
         for (const item of items) {
-            const qmFlags = item.flags?.[MODULE_ID] ?? {};
-
-            // Skip authored Cursewright lures
-            if (qmFlags.cursedMeta?.lure) continue;
-
-            // Skip items already masked by Quartermaster, unless a PF2e item has a leaked name or runes
-            const hasActiveLatent = Boolean(qmFlags.latentMagic && !qmFlags.latentMagic.promoted);
-            if (hasActiveLatent && !CacheConverterService._needsPf2eRemask(item, qmFlags, isPf2eFamily)) {
-                continue;
-            }
-
-            // Detect if item is magical according to system adapter rules
-            const itemData = CacheConverterService._buildUnmaskedItemSnapshot(item, qmFlags.latentMagic);
-            const mask = adapter.detectMagicalForCache(itemData);
-            if (!mask?.isMagical) continue;
-
-            const update = adapter.buildMaskUpdate(
-                hasActiveLatent ? CacheConverterService._wrapItemForRemask(item, itemData) : item,
-                mask
+            const entry = CacheConverterService._buildContainerItemMaskEntry(
+                item, adapter, isPf2eFamily, { skipPromoted }
             );
-            if (update) {
-                updates.push(update);
-                obscuredDetails.push({
-                    id: item.id,
-                    originalName: itemData.name || item.name,
-                    maskedName: mask.baseItemName ?? item.name
-                });
-            }
+            if (!entry) continue;
+            updates.push(entry.update);
+            obscuredDetails.push(entry.detail);
         }
 
         // Apply item mystifications in an atomic batch
-        if (updates.length > 0) {
+        if (updates.length > 0 && typeof actor.updateEmbeddedDocuments === "function") {
             await actor.updateEmbeddedDocuments("Item", updates);
         }
 
         // Tag actor as a Quartermaster cache
-        await actor.setFlag(MODULE_ID, "isQuartermasterCache", true);
+        actor.flags ??= {};
+        actor.flags[MODULE_ID] ??= {};
+        actor.flags[MODULE_ID].isQuartermasterCache = true;
+        if (typeof actor.setFlag === "function") {
+            await actor.setFlag(MODULE_ID, "isQuartermasterCache", true);
+        }
 
         const supportsMasking = adapter.supports(QM_FEATURES.LATENT_MASKING);
         if (!supportsMasking && typeof actor.update === "function") {
@@ -531,6 +599,65 @@ export class CacheConverterService {
 
         Logger.info(MODULE_LABEL, `Restored revived creature ${actor.name} (${actor.id}): ${restoredCount} items unmasked.`);
         return restoredCount;
+    }
+
+    /**
+     * Hook handler for `createToken`. Automatically mystifies eligible loot containers
+     * placed onto a scene by a GM.
+     *
+     * @param {TokenDocument} tokenDoc
+     * @param {object} _options
+     * @param {string} [userId]
+     */
+    static async handleContainerTokenCreated(tokenDoc, _options, userId) {
+        if (!CacheConverterService._canAutoMystifyContainerEvent(userId)) return null;
+        if (!CacheConverterService.isEligibleAutoMystifyContainer(tokenDoc)) return null;
+
+        return CacheConverterService.convertContainer(tokenDoc, {
+            silent: true,
+            setupItemPiles: false,
+            skipPromoted: true
+        });
+    }
+
+    /**
+     * Hook handler for `createItem`. Automatically mystifies magical items added
+     * directly into an eligible loot container actor by a GM.
+     *
+     * @param {Item} item
+     * @param {object} _options
+     * @param {string} [userId]
+     */
+    static async handleContainerItemCreated(item, _options, userId) {
+        if (!CacheConverterService._canAutoMystifyContainerEvent(userId)) return null;
+
+        const actor = item?.parent;
+        if (!actor || actor.documentName !== "Actor") return null;
+        if (!CacheConverterService.isEligibleAutoMystifyContainer(actor)) return null;
+        if (!CacheConverterService._isPhysicalInventoryItem(item)) return null;
+
+        const adapter = getQuartermasterAdapter();
+        const isPf2eFamily = game.system?.id === "pf2e" || game.system?.id === "sf2e";
+        const entry = CacheConverterService._buildContainerItemMaskEntry(
+            item, adapter, isPf2eFamily, { skipPromoted: true }
+        );
+        if (!entry) return null;
+
+        if (typeof actor.updateEmbeddedDocuments === "function") {
+            await actor.updateEmbeddedDocuments("Item", [entry.update]);
+        }
+
+        if (!actor.flags?.[MODULE_ID]?.isQuartermasterCache) {
+            actor.flags ??= {};
+            actor.flags[MODULE_ID] ??= {};
+            actor.flags[MODULE_ID].isQuartermasterCache = true;
+            if (typeof actor.setFlag === "function") {
+                await actor.setFlag(MODULE_ID, "isQuartermasterCache", true);
+            }
+        }
+
+        Logger.info(MODULE_LABEL, `Auto-mystified item "${entry.detail.originalName}" in container ${actor.name} (${actor.id}).`);
+        return entry.detail;
     }
 
     /**

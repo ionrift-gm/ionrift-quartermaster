@@ -69,12 +69,14 @@ export class ItemResolutionPipeline {
      */
     static async resolve(metaObj, mintBatch) {
         let data = null;
+        let resolvedFromDoc = false;
         if (metaObj.sourceCompendium && metaObj._compendiumId) {
             const isWorldItems = metaObj.sourceCompendium === "world.items";
             const pack = isWorldItems ? null : game.packs?.get(metaObj.sourceCompendium);
             if (isWorldItems || pack) {
                 const doc = await ItemResolutionPipeline._resolveCompendiumDocument(metaObj);
                 if (doc) {
+                    resolvedFromDoc = true;
                     data = doc.toObject();
                     // CurseForge items have system.identified=false by design.
                     // dnd5e preserves that raw false in toObject(), which causes
@@ -124,21 +126,23 @@ export class ItemResolutionPipeline {
         // Apply identification masking for magical items.
         // Infected entries are always treated as magical.
         const adapter = getQuartermasterAdapter();
-        const hasLatentMagic = !!(data.flags?.[MODULE_ID]?.latentMagic);
-        if (adapter.shouldApplyLatentMasking()
-                && (metaObj._isMagical || isInfected) && !hasLatentMagic) {
-            const obscuredFallback = adapter.detectMagicalForCache({
-                name: data.name,
-                rarity: data.system?.rarity ?? metaObj.rarity ?? "",
-                type: data.type ?? metaObj.type ?? "loot",
-                _baseItem: data.system?.type?.baseItem
-            }).obscuredImg;
-            adapter.applyCacheMask(data, {
-                baseItemName: metaObj._baseItemName,
-                mundaneDesc: metaObj._mundaneDesc,
-                obscuredImg: metaObj._obscuredImg ?? obscuredFallback,
-                sourceImg: metaObj._maskSourceImg
-            });
+        const qmDataFlags = data.flags?.[MODULE_ID] ?? {};
+        const hasAuthoredLure = Boolean(qmDataFlags.cursedMeta?.lure || qmDataFlags.forgedFrom);
+        const hasLatentMagic = Boolean(qmDataFlags.latentMagic);
+        if (adapter.shouldApplyLatentMasking() && !hasLatentMagic && (isInfected || !hasAuthoredLure)) {
+            const allowAutoDetect = resolvedFromDoc && metaObj._isMagical !== false;
+            const detected = (metaObj._isMagical || isInfected || allowAutoDetect)
+                ? adapter.detectMagicalForCache(data)
+                : null;
+            const shouldMask = Boolean(metaObj._isMagical || isInfected || (allowAutoDetect && detected?.isMagical));
+            if (shouldMask) {
+                adapter.applyCacheMask(data, {
+                    baseItemName: metaObj._baseItemName ?? detected?.baseItemName,
+                    mundaneDesc: metaObj._mundaneDesc ?? detected?.mundaneDesc,
+                    obscuredImg: metaObj._obscuredImg ?? detected?.obscuredImg,
+                    sourceImg: metaObj._maskSourceImg ?? data.img
+                });
+            }
         }
 
         // NOTE: latentMagic is intentionally PRESERVED on infected items.

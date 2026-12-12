@@ -36,6 +36,13 @@ export const IdentificationConfigApp = createQuartermasterConfigApp({
             type: "boolean"
         },
         {
+            key: "autoMystifyContainers",
+            get label() { return game.i18n.localize("ionrift-quartermaster.config.identify.autoMystifyContainers.label"); },
+            icon: "fas fa-box-open",
+            get hint() { return game.i18n.localize("ionrift-quartermaster.config.identify.autoMystifyContainers.hint"); },
+            type: "boolean"
+        },
+        {
             key: "autoMystifyOnDeath",
             get label() { return game.i18n.localize("ionrift-quartermaster.config.identify.autoMystifyOnDeath.label"); },
             icon: "fas fa-skull",

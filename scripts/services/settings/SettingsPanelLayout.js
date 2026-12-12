@@ -24,6 +24,7 @@ const PROFILE_KEYS = [
     "obscureScrolls",
     "obscureMagicalItems",
     "gmOnlyIdentification",
+    "autoMystifyContainers",
     "autoMystifyOnDeath",
     "distributeCoins"
 ];
@@ -40,6 +41,7 @@ const KEY_LABELS = {
     get obscureScrolls() { return game.i18n.localize("ionrift-quartermaster.quickSetup.keyLabel.obscureScrolls"); },
     get obscureMagicalItems() { return game.i18n.localize("ionrift-quartermaster.quickSetup.keyLabel.obscureMagicalItems"); },
     get gmOnlyIdentification() { return game.i18n.localize("ionrift-quartermaster.quickSetup.keyLabel.gmOnlyIdentification"); },
+    get autoMystifyContainers() { return game.i18n.localize("ionrift-quartermaster.quickSetup.keyLabel.autoMystifyContainers"); },
     get autoMystifyOnDeath() { return game.i18n.localize("ionrift-quartermaster.quickSetup.keyLabel.autoMystifyOnDeath"); },
     get distributeCoins() { return game.i18n.localize("ionrift-quartermaster.quickSetup.keyLabel.distributeCoins"); }
 };
@@ -71,6 +73,7 @@ const PROFILES = [
             obscureScrolls: true,
             obscureMagicalItems: true,
             gmOnlyIdentification: true,
+            autoMystifyContainers: true,
             autoMystifyOnDeath: true,
             distributeCoins: true
         }
@@ -92,6 +95,7 @@ const PROFILES = [
             obscureScrolls: true,
             obscureMagicalItems: true,
             gmOnlyIdentification: true,
+            autoMystifyContainers: true,
             autoMystifyOnDeath: true,
             distributeCoins: true
         }
@@ -113,6 +117,7 @@ const PROFILES = [
             obscureScrolls: false,
             obscureMagicalItems: false,
             gmOnlyIdentification: false,
+            autoMystifyContainers: false,
             autoMystifyOnDeath: false,
             distributeCoins: true
         }

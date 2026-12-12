@@ -1,5 +1,4 @@
 import { CacheGenerator } from "../../services/cache/CacheGenerator.js";
-import { ItemMaskingHelper } from "../../services/identify/ItemMaskingHelper.js";
 import { ItemPoolResolver } from "../../services/loot/ItemPoolResolver.js";
 import { PartyShelfPool } from "../../services/loot/PartyShelfPool.js";
 import { ProgressionAdvisor } from "../../services/progression/ProgressionAdvisor.js";
@@ -463,6 +462,28 @@ export class CacheGeneratorAdvisoryMethods {
     }
 
 
+    _applyAdapterMaskMetadata(itemData) {
+        if (!itemData) return;
+        const adapter = getQuartermasterAdapter();
+        if (!adapter?.shouldApplyLatentMasking?.()) return;
+
+        const qmFlags = itemData.flags?.[MODULE_ID] ?? {};
+        const hasAuthoredLure = Boolean(qmFlags.cursedMeta?.lure || (qmFlags.forgedFrom && qmFlags.latentMagic));
+        if (hasAuthoredLure) return;
+
+        const mask = adapter.detectMagicalForCache(itemData, { terrainTag: this._currentResult?.meta?.theme });
+        if (!mask?.isMagical) return;
+
+        itemData._isMagical    = true;
+        itemData._baseItemName = mask.baseItemName;
+        itemData._mundaneDesc  = mask.mundaneDesc;
+        if (mask.obscuredImg) {
+            itemData._maskSourceImg = itemData.img;
+            itemData._obscuredImg   = mask.obscuredImg;
+            itemData.img            = mask.obscuredImg;
+        }
+    }
+
     /**
      * Push a scroll-plan pin into the current cache, then refresh advisory from
      * ProgressionAdvisor (same path as shelf/cursed after cache changes).
@@ -479,6 +500,7 @@ export class CacheGeneratorAdvisoryMethods {
             ? Number(spellLevelRaw)
             : 0;
 
+        const adapter = getQuartermasterAdapter();
         let itemData;
         try {
             const doc = await fromUuid(uuid);
@@ -492,10 +514,12 @@ export class CacheGeneratorAdvisoryMethods {
         } catch { /* fall through */ }
 
         if (!itemData) {
+            const isPf2eFamily = adapter?.id === "pf2e";
             itemData = {
                 name:        game.i18n.format("ionrift-quartermaster.cacheGenerator.spellScrollOf", { spellName }),
-                type:        "loot",
+                type:        isPf2eFamily ? "consumable" : "loot",
                 img:         entry.img || "icons/magic/symbols/runes-star-pentagon-orange.webp",
+                ...(isPf2eFamily ? { system: { category: "scroll" } } : {}),
                 spellName,
                 spellLevel,
                 _injected:   true,
@@ -503,22 +527,7 @@ export class CacheGeneratorAdvisoryMethods {
             };
         }
 
-        const mask = ItemMaskingHelper.detectMagical({
-            name: itemData.name,
-            rarity: itemData.system?.rarity ?? "",
-            type: itemData.type ?? "consumable",
-            _baseItem: itemData.system?.type?.baseItem
-        });
-        if (mask.isMagical) {
-            itemData._isMagical    = true;
-            itemData._baseItemName = mask.baseItemName;
-            itemData._mundaneDesc  = mask.mundaneDesc;
-            if (mask.obscuredImg) {
-                itemData._maskSourceImg = itemData.img;
-                itemData._obscuredImg   = mask.obscuredImg;
-                itemData.img            = mask.obscuredImg;
-            }
-        }
+        this._applyAdapterMaskMetadata(itemData);
 
         this._currentResult.items.push(itemData);
         await this._refreshAdvisoryForCurrentCache();
@@ -560,28 +569,13 @@ export class CacheGeneratorAdvisoryMethods {
                         type:              raw.type ?? "loot",
                         price:             priceVal,
                         weight:            raw.system?.weight?.value ?? raw.weight ?? 0,
-                        rarity:            raw.system?.rarity ?? "",
+                        rarity:            raw.system?.rarity ?? raw.system?.traits?.rarity ?? "",
                         isSignature:       treatAsSignature,
                         sourceCompendium,
                         _compendiumId:     compendiumId,
                     };
 
-                    const mask = ItemMaskingHelper.detectMagical({
-                        name: itemData.name,
-                        rarity: itemData.system?.rarity ?? itemData.rarity ?? "",
-                        type: itemData.type,
-                        _baseItem: itemData.system?.type?.baseItem
-                    });
-                    if (mask.isMagical) {
-                        itemData._isMagical = true;
-                        itemData._baseItemName = mask.baseItemName;
-                        itemData._mundaneDesc = mask.mundaneDesc;
-                        if (mask.obscuredImg) {
-                            itemData._maskSourceImg = itemData.img;
-                            itemData._obscuredImg = mask.obscuredImg;
-                            itemData.img = mask.obscuredImg;
-                        }
-                    }
+                    this._applyAdapterMaskMetadata(itemData);
                 }
             } catch (err) {
                 Logger.warn(MODULE_LABEL, "Advisory UUID resolution failed:", entry.uuid, err);
@@ -699,6 +693,9 @@ export class CacheGeneratorAdvisoryMethods {
         // Apply metadata
         itemData.isSignature = true;
         itemData.signatureTarget = opp;
+        if (!itemData._isMagical) {
+            this._applyAdapterMaskMetadata(itemData);
+        }
         
         // Push it
         this._currentResult.items.push(itemData);
