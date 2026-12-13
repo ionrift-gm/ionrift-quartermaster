@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.14.0] - 2026-12-13
+
+### Added
+- Mystify Placed Containers setting (on by default) to obscure magical gear when loot containers are placed or stocked.
+
+### Changed
+- Pathfinder 2e generated loot caches now default to Observer player ownership, and converted container tokens lock on the canvas.
+
+### Fixed
+- Calibrated Pathfinder 2e cache value brackets, capped coin floor bridging, and preserved bulk and price data during item creation.
+
 ## [1.13.4] - 2026-12-06
 
 ### Changed
