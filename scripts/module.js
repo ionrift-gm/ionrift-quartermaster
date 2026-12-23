@@ -4,6 +4,7 @@ import { CacheGenerator } from "./services/cache/CacheGenerator.js";
 
 import { IdentificationService } from "./services/identify/IdentificationService.js";
 import { IdentificationGuard } from "./services/identify/IdentificationGuard.js";
+import { Pf2eIdentifyCooldownService } from "./services/identify/Pf2eIdentifyCooldownService.js";
 import { PriceMasker } from "./services/identify/PriceMasker.js";
 import { PriceInjector } from "./services/ui/PriceInjector.js";
 import { GmMystificationHintInjector } from "./services/ui/GmMystificationHintInjector.js";
@@ -250,6 +251,7 @@ Hooks.once('init', async () => {
 
 Hooks.on('ready', () => {
     IdentificationGuard.init();
+    Pf2eIdentifyCooldownService.init();
 
     // Flush caches so every reload re-fetches fresh data
     CacheGenerator._tables = null;
@@ -285,6 +287,7 @@ Hooks.on('ready', () => {
     game.ionrift.quartermaster.itemMaskingHelper = ItemMaskingHelper;
     game.ionrift.quartermaster.identificationService = IdentificationService;
     game.ionrift.quartermaster.identificationGuard = IdentificationGuard;
+    game.ionrift.quartermaster.pf2eIdentifyCooldowns = Pf2eIdentifyCooldownService;
     game.ionrift.quartermaster.standalonePoolRegistry = StandalonePoolRegistry;
     game.ionrift.quartermaster.converter = CacheConverterService;
 

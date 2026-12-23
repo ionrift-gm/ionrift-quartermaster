@@ -275,6 +275,9 @@ export class IdentificationService {
         // in latentMagic (PF2e/SF2e don't mask these natively).
         if (isPf2eFamily) {
             updates["system.identification.status"] = "identified";
+            if (item.flags?.[MODULE_ID]?.identifyCooldowns && Object.keys(item.flags[MODULE_ID].identifyCooldowns).length) {
+                updates[`flags.${MODULE_ID}.identifyCooldowns`] = {};
+            }
             if (kind === "mundane" && isPf2eUnidentified) {
                 kind = "pf2e-native";
                 displayName = item.system?.identification?.identified?.name ?? item.name;
