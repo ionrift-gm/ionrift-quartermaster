@@ -12,6 +12,7 @@ import {
 } from "./PF2ePoolRules.js";
 import { PF2eScrollForge } from "./PF2eScrollForge.js";
 import { detectPf2eMagical, applyPf2eMask } from "./Pf2eMaskingRules.js";
+import { lookupPf2eMundaneCoins } from "./Pf2eMundanePrices.js";
 
 const PF2E_SOURCE_CANDIDATES = [
     "pf2e.equipment-srd",
@@ -120,6 +121,10 @@ export class PF2eItemAdapter extends QuartermasterItemAdapter {
 
     applyCacheMask(itemData, ctx) {
         applyPf2eMask(itemData, ctx);
+    }
+
+    lookupMundanePrice(itemMeta, baseItemName = "") {
+        return { value: lookupPf2eMundaneCoins(itemMeta, baseItemName) };
     }
 
     buildMaskUpdate(item, maskInfo) {

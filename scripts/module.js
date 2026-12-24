@@ -386,6 +386,10 @@ Hooks.on('ready', () => {
             .finally(() => {
                 runLootPoolCompilerBoot();
             });
+
+        CacheConverterService.backfillLegacyZeroMaskedPrices().catch(err => {
+            Logger.warn(MODULE_LABEL, "Legacy PF2e masked price backfill failed:", err);
+        });
     }
 });
 

@@ -28,6 +28,9 @@ export class PriceInjector {
 
     static _onRender(app, html) {
         try {
+            const sysId = globalThis.game?.system?.id;
+            if (sysId === "pf2e" || sysId === "sf2e") return;
+
             const item = app?.item ?? app?.document;
             if (!item || item.documentName !== "Item") return;
 

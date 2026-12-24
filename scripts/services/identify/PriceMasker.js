@@ -43,6 +43,9 @@ export class PriceMasker {
      * @returns {{ label: string, tooltip: string, raw: object }|null}
      */
     static render(item) {
+        const sysId = globalThis.game?.system?.id;
+        if (sysId === "pf2e" || sysId === "sf2e") return null;
+
         const summary = IdentificationService.getLatentSummary(item);
         if (!summary) return null;
         if (!summary.mintBatch) return null;

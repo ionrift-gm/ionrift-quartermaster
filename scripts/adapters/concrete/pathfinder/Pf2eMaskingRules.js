@@ -1,6 +1,9 @@
 import { MODULE_ID, DEFAULT_ITEM_ICON } from "../../../data/moduleId.js";
 import { TerrainDataRegistry } from "../../../services/loot/TerrainDataRegistry.js";
 import { ItemMaskingHelper } from "../../../services/identify/ItemMaskingHelper.js";
+import { lookupPf2eMundaneCoins, pf2eCoinsToCp, cpToPf2eCoins } from "./Pf2eMundanePrices.js";
+
+export { lookupPf2eMundaneCoins };
 
 // Talisman mundane icons mapped by surface name
 const TALISMAN_ICONS = {
@@ -752,24 +755,6 @@ function _stripPf2eToLatent(itemData, maskInfo) {
         system.runes = clearedRunes;
     }
 
-    // Price: PF2e doesn't mask price in unidentified mode
-    const price = system.price;
-    if (price?.value !== undefined) {
-        const gpValue = typeof price.value === "number"
-            ? price.value
-            : ((price.value.gp ?? 0)
-                + (price.value.sp ?? 0) / 10
-                + (price.value.cp ?? 0) / 100
-                + (price.value.pp ?? 0) * 10);
-        if (gpValue > 0) {
-            latent.originalPrice = foundry.utils.deepClone(price);
-            // Set to a mundane-equivalent price
-            system.price = { value: { gp: 0, sp: 0, cp: 0 } };
-        } else if (hasActiveRunes) {
-            system.price = { value: { gp: 0, sp: 0, cp: 0 } };
-        }
-    }
-
     // Stash original name for IdentificationService display
     if (itemData.name && itemData.name !== maskInfo.baseItemName) {
         latent.originalName = itemData.name;
@@ -786,6 +771,32 @@ function _stripPf2eToLatent(itemData, maskInfo) {
         system.description = {
             ...(system.description ?? {}),
             value: maskInfo.mundaneDesc
+        };
+    }
+
+    // Price: PF2e doesn't mask price in unidentified mode, so stash original
+    // price and substitute a PF2e-scaled mundane base value.
+    const price = system.price;
+    const currentCp = pf2eCoinsToCp(price);
+    const hasMaskSignal = Boolean(
+        currentCp > 0
+        || hasActiveRunes
+        || latent.originalRarity
+        || latent.originalTraits
+        || latent.originalName
+        || latent.originalDescription !== undefined
+    );
+    if (hasMaskSignal) {
+        if (price?.value !== undefined) {
+            latent.originalPrice = foundry.utils.deepClone(price);
+        }
+        let mundaneCoins = lookupPf2eMundaneCoins(itemData, maskInfo.baseItemName);
+        if (currentCp > 0 && pf2eCoinsToCp(mundaneCoins) > currentCp) {
+            mundaneCoins = cpToPf2eCoins(Math.max(1, Math.floor(currentCp / 2)));
+        }
+        system.price = {
+            ...(typeof price === "object" && price !== null ? price : {}),
+            value: mundaneCoins
         };
     }
 

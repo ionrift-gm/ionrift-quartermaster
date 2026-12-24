@@ -2,6 +2,7 @@ import { MODULE_ID, MODULE_LABEL } from "../../data/moduleId.js";
 import { getQuartermasterAdapter } from "../../adapters/getAdapter.js";
 import { QM_FEATURES } from "../../data/QMFeatures.js";
 import { IdentificationService } from "../identify/IdentificationService.js";
+import { lookupPf2eMundaneCoins, pf2eCoinsToCp } from "../../adapters/concrete/pathfinder/Pf2eMundanePrices.js";
 import { Logger } from "../../utils/Logger.js";
 
 /**
@@ -888,5 +889,51 @@ export class CacheConverterService {
             flags: itemData.flags,
             toObject: () => foundry.utils.deepClone(itemData)
         };
+    }
+
+    /**
+     * Backfill legacy PF2e masked items that were zeroed to 0 gp before
+     * mundane base-price substitution landed.
+     *
+     * @returns {Promise<number>} Number of items updated
+     */
+    static async backfillLegacyZeroMaskedPrices() {
+        if (!globalThis.game?.user?.isGM) return 0;
+        if (globalThis.game?.users?.activeGM && globalThis.game.users.activeGM.id !== globalThis.game.user.id) {
+            return 0;
+        }
+        const sysId = globalThis.game?.system?.id;
+        if (sysId !== "pf2e" && sysId !== "sf2e") return 0;
+
+        let updatedCount = 0;
+        for (const actor of globalThis.game?.actors ?? []) {
+            const items = actor?.items?.contents ?? (actor?.items ? Array.from(actor.items) : []);
+            const updates = [];
+            for (const item of items) {
+                if (item?.system?.identification?.status !== "unidentified") continue;
+                const latent = item.flags?.[MODULE_ID]?.latentMagic;
+                if (!latent || latent.promoted) continue;
+                if (pf2eCoinsToCp(item.system?.price) !== 0) continue;
+
+                const surfaceName = item.system?.identification?.unidentified?.name || item.name || "";
+                const mundaneCoins = lookupPf2eMundaneCoins(item, surfaceName);
+                updates.push({
+                    _id: item.id,
+                    "system.price.value": mundaneCoins
+                });
+            }
+            if (updates.length > 0 && typeof actor.updateEmbeddedDocuments === "function") {
+                try {
+                    await actor.updateEmbeddedDocuments("Item", updates, { curseBypass: true });
+                    updatedCount += updates.length;
+                } catch (err) {
+                    Logger.warn(MODULE_LABEL, `Legacy PF2e masked price backfill failed on ${actor.name}:`, err.message);
+                }
+            }
+        }
+        if (updatedCount > 0) {
+            Logger.info(MODULE_LABEL, `Backfilled mundane PF2e base prices on ${updatedCount} masked item(s).`);
+        }
+        return updatedCount;
     }
 }
