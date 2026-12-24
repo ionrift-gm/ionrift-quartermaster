@@ -138,11 +138,14 @@ export class IdentificationService {
             return { identified: false, kind: "none", reason: "no-item" };
         }
 
-        // Infected stacks: intentional Identify exposes poisoned doses (split).
+        // Infected stacks: intentional Identify exposes poisoned doses (split)
+        // when allowed by the taintedMeta recipe (legacy healing stacks default to true).
         // Must run before the pending-payload abort: surface may already be identified:true.
         const infectedCount = Number(item.getFlag?.(MODULE_ID, "infectedCount") ?? 0) || 0;
         if (infectedCount > 0) {
-            if (!allowPoisonTruth) {
+            const taintedMeta = item.getFlag?.(MODULE_ID, "taintedMeta") ?? null;
+            const truthOnIdentify = taintedMeta ? Boolean(taintedMeta.identifyRevealsTruth) : true;
+            if (!allowPoisonTruth || !truthOnIdentify) {
                 return IdentificationService._promoteInfectedHealingSurface(item, {
                     silent,
                     intent: normalizedIntent
@@ -647,6 +650,15 @@ export class IdentificationService {
         );
         if (!siblings.length) return item;
         const target = siblings[0];
+        const myTainted  = item.getFlag?.(MODULE_ID, "taintedMeta") ?? null;
+        const tgtTainted = target.getFlag?.(MODULE_ID, "taintedMeta") ?? null;
+        if (
+            myTainted?.recipeKey
+            && tgtTainted?.recipeKey
+            && myTainted.recipeKey !== tgtTainted.recipeKey
+        ) {
+            return item;
+        }
         const myQty       = item.system?.quantity ?? 1;
         const tgtQty      = target.system?.quantity ?? 1;
         const myInfected  = Number(item.getFlag?.(MODULE_ID, "infectedCount") ?? 0) || 0;
@@ -665,6 +677,9 @@ export class IdentificationService {
         const updates = { "system.quantity": tgtQty + myQty };
         if (sumInfected > 0) {
             updates[`flags.${MODULE_ID}.infectedCount`] = sumInfected;
+        }
+        if (sumInfected > 0 && (myTainted || tgtTainted) && !tgtTainted) {
+            updates[`flags.${MODULE_ID}.taintedMeta`] = myTainted;
         }
 
         try {

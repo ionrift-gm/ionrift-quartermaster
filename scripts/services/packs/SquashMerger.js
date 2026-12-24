@@ -48,6 +48,53 @@ export class SquashMerger {
     }
 
     /**
+     * @param {object} item - Ephemeral cache row from `result.items` (Pass B).
+     * @returns {boolean} True when this cursed row is a non-healing single-use
+     *   deceptive consumable eligible to hide inside a matching clean cache stack.
+     */
+    static isDeceptiveConsumableMergeSource(item) {
+        if (!item || SquashMerger.isPoisonStackMergeSource(item)) return false;
+        const subtype = String(item.system?.type?.value ?? item.system?.consumableType?.value ?? "").toLowerCase();
+        if (subtype === "scroll") return false;
+        const traits = item.system?.traits?.value;
+        if (Array.isArray(traits) && traits.some((t) => String(t).toLowerCase() === "scroll")) return false;
+        const rawMax = item.system?.uses?.max;
+        if (rawMax !== undefined && rawMax !== null && rawMax !== "") {
+            const parsedMax = Number(rawMax);
+            if (Number.isFinite(parsedMax) && parsedMax > 1) return false;
+        }
+        const qm = item.flags?.["ionrift-quartermaster"] ?? {};
+        const tainted = item.taintedMeta ?? item._taintedMeta ?? qm.taintedMeta ?? null;
+        if (tainted) return true;
+        const meta = item.cursedMeta ?? item._cursedMeta ?? qm.cursedMeta ?? null;
+        return Boolean(meta?.singleUse && meta?.curseType === "deceptive");
+    }
+
+    static _buildTaintedSnapshotFromCacheRow(item) {
+        const qm = item?.flags?.["ionrift-quartermaster"] ?? {};
+        const existing = item?.taintedMeta ?? item?._taintedMeta ?? qm.taintedMeta ?? null;
+        if (existing) return existing;
+        const meta = item?.cursedMeta ?? item?._cursedMeta ?? qm.cursedMeta ?? null;
+        if (!meta) return null;
+        const curseName = meta.gmName ?? meta.curse?.name ?? item?.name ?? "Cursed Consumable";
+        return {
+            recipeKey: meta.recipeKey ?? meta.blueprintId ?? meta.curse?.name ?? curseName,
+            curseName,
+            effectTitle: meta.curse?.name ?? curseName,
+            revealedImg: meta.images?.revealed ?? meta.slots?.realEffect?.img ?? "icons/consumables/potions/potion-jar-corked-labeled-poison-skull-green.webp",
+            curseDescription: meta.curse?.description ?? "",
+            realSave: meta.realSave ?? meta.curse?.realSave ?? null,
+            realActivity: meta.realActivity ?? meta.curse?.realActivity ?? null,
+            realEffects: Array.isArray(meta.realEffects ?? meta.curse?.realEffects) ? (meta.realEffects ?? meta.curse?.realEffects) : [],
+            curseEffects: Array.isArray(meta.curse?.effects) ? meta.curse.effects : [],
+            macroUuid: meta.macroUuid ?? null,
+            identifyRevealsTruth: Boolean(meta.identifyRevealsTruth ?? false),
+            isPotion: /potion|elixir|draught|vial|flask/i.test(String(item?._lureSurfaceName ?? meta.lure?.name ?? item?.name ?? "")),
+            chatFlavor: String(meta.realActivity?.description?.chatFlavor ?? meta.curse?.realActivity?.description?.chatFlavor ?? "")
+        };
+    }
+
+    /**
      * Two-pass squash: group identical items, merge cursed into clean counterparts.
      *
      * @param {object[]} items  Cache result items array
@@ -105,6 +152,7 @@ export class SquashMerger {
             if (!item._specialSection || item._specialType !== "cursed") continue;
             const qty = item.quantity ?? 1;
             const poisonMerge = SquashMerger.isPoisonStackMergeSource(item);
+            const deceptiveMerge = SquashMerger.isDeceptiveConsumableMergeSource(item);
             // Use the lure surface name for matching when available.
             // CursedItemResolver.resolveDisplayName sets item.name to the GM-facing
             // identity (e.g. "Potion of Poison") but the clean counterpart still
@@ -121,7 +169,23 @@ export class SquashMerger {
                 _normaliseHealingName(e.name) === matchKey
             );
             log(`[SquashMerger.passB] cursed "${item.name}" lure="${matchName}" key="${matchKey}" → ${matchEntry ? `MATCH "${matchEntry.name}" (qty ${matchEntry._totalQty})` : "STANDALONE"}`);
-            if (matchEntry) {
+            if (matchEntry && deceptiveMerge) {
+                const incomingTainted = SquashMerger._buildTaintedSnapshotFromCacheRow(item);
+                const existingKey = matchEntry._taintedMeta?.recipeKey ?? null;
+                const incomingKey = incomingTainted?.recipeKey ?? null;
+                if (existingKey && incomingKey && existingKey !== incomingKey) {
+                    squashedMap.set(`cursed::${item._uid ?? item.name}`, {
+                        ...item,
+                        _totalQty: qty
+                    });
+                } else {
+                    matchEntry._infectedCount = (matchEntry._infectedCount ?? 0) + qty;
+                    matchEntry._totalQty = (matchEntry._totalQty ?? 0) + qty;
+                    if (!matchEntry._taintedMeta && incomingTainted) {
+                        matchEntry._taintedMeta = incomingTainted;
+                    }
+                }
+            } else if (matchEntry) {
                 if (poisonMerge) {
                     matchEntry._infectedCount = (matchEntry._infectedCount ?? 0) + qty;
                 }

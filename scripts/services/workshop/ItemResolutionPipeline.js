@@ -112,6 +112,12 @@ export class ItemResolutionPipeline {
             // The ratio (infectedCount / system.quantity) is computed on demand at
             // use time so depletion stays accurate as potions are consumed.
             foundry.utils.setProperty(data, `flags.${MODULE_ID}.infectedCount`, metaObj._infectedCount);
+            if (metaObj._taintedMeta) {
+                const cloneMeta = typeof foundry.utils?.deepClone === "function"
+                    ? foundry.utils.deepClone(metaObj._taintedMeta)
+                    : JSON.parse(JSON.stringify(metaObj._taintedMeta));
+                foundry.utils.setProperty(data, `flags.${MODULE_ID}.taintedMeta`, cloneMeta);
+            }
             // Strip Cursewright meta BEFORE masking so applyMask doesn't see
             // cursedMeta.lure and early-return. latentMagic is stripped AFTER
             // masking below - applyMask will temporarily re-inject it.
