@@ -271,6 +271,7 @@ export class IdentificationService {
         // Consumables carry a "NaN" string in system.attunement from legacy cache placement
         // (StringField coerces numeric NaN → "NaN"). Include the clear in the SAME atomic
         // update as identified=true so there is no render gap where the attunement icon flashes.
+        // Wands and rods keep a real attunement requirement.
 
         // ── PF2e/SF2e-specific promotion ─────────────────────────────
         // PF2e-family items are masked via system.identification.status = "unidentified".
@@ -310,7 +311,8 @@ export class IdentificationService {
                 updates["system.runes"] = foundry.utils.deepClone(latent.originalRunes);
             }
         }
-        if (item.type === "consumable") {
+        if (!ItemMaskingHelper.canRequireAttunement(item.type, item.system)
+            || (updates["system.attunement"] ?? item.system?.attunement) === "NaN") {
             updates["system.attunement"] = "";
         }
 

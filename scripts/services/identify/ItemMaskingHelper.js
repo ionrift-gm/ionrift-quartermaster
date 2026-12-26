@@ -437,6 +437,18 @@ export class ItemMaskingHelper {
     }
 
     /**
+     * Whether an item can carry an attunement requirement. Potions, scrolls and
+     * other one-shot consumables never do; wands and rods often do.
+     *
+     * @param {string} itemType
+     * @param {Object} system
+     * @returns {boolean}
+     */
+    static canRequireAttunement(itemType, system) {
+        return itemType !== "consumable" || ["wand", "rod"].includes(system?.type?.value);
+    }
+
+    /**
      * Build an update patch that undoes a `latentMagic` strip. Fields
      * that were never stashed are omitted from the patch so the
      * caller-side state is preserved.
@@ -456,7 +468,7 @@ export class ItemMaskingHelper {
         if (latent.magicalBonus) {
             patch["system.magicalBonus"] = latent.magicalBonus;
         }
-        if (latent.attunement && itemType !== "consumable") {
+        if (latent.attunement && this.canRequireAttunement(itemType, system)) {
             patch["system.attunement"] = latent.attunement;
         }
         if (latent.properties?.length) {
@@ -547,7 +559,7 @@ export class ItemMaskingHelper {
 
         if (tSystem.rarity)       patch["system.rarity"] = tSystem.rarity;
         if (tSystem.magicalBonus) patch["system.magicalBonus"] = tSystem.magicalBonus;
-        if (itemType !== "consumable" && tSystem.attunement) {
+        if (tSystem.attunement && this.canRequireAttunement(itemType, tSystem)) {
             patch["system.attunement"] = tSystem.attunement;
         }
 

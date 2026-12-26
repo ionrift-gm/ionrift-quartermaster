@@ -90,7 +90,8 @@ export class DnD5eItemAdapter extends QuartermasterItemAdapter {
     resolvePileItemData(data) {
         ItemMaskingHelper.applyAuthoredDisguise(data);
         PotionEnrichment.enrichPileItemData(data);
-        if (data.type === "consumable" && data.system) {
+        if (data.system && (!ItemMaskingHelper.canRequireAttunement(data.type, data.system)
+            || data.system.attunement === "NaN")) {
             data.system.attunement = "";
         }
         if (Array.isArray(data.effects) && data.effects.length > 0) {
