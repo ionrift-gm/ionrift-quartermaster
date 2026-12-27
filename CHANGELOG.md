@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.15.1] - 2026-12-27
+
+### Fixed
+- Masked spell scrolls placed in loot caches or mystified containers no longer expose their spell cast action before identification.
+- Identifying gear and weapons no longer merges separate items of the same name into a single stack.
+
 ## [1.15.0] - 2026-12-27
 
 ### Added
