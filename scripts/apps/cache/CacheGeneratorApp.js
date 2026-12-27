@@ -125,6 +125,11 @@ export class CacheGeneratorApp extends Application {
         this._currentResult    = null;
         this._generating       = false;
         this._advisory         = null;
+        this._advisoryLoaded   = false;
+        this._selectedTier     = null;
+        this._selectedTheme    = null;
+        this._selectedOwnerTheme = null;
+        this._pendingRegenerate = false;
         // Default collapsed; restore last state if setting exists
         this._advisoryCollapsed = game.settings?.get(MODULE_ID, "advisoryCollapsed") ?? true;
         this._cursedPool       = [];      // random compendium-drawn cursed items for left panel
@@ -160,6 +165,10 @@ export class CacheGeneratorApp extends Application {
 
     async close(options = {}) {
         globalThis.Hooks?.off?.("ionrift-economy.profileChanged", this._boundEconomyChanged);
+        this._selectedTier = null;
+        this._selectedTheme = null;
+        this._selectedOwnerTheme = null;
+        this._pendingRegenerate = false;
         return super.close?.(options);
     }
 
@@ -193,8 +202,8 @@ export class CacheGeneratorApp extends Application {
     }
 
     getData() {
-        const tier  = this._currentResult?.meta?.tier  ?? game.settings?.get(MODULE_ID, "defaultCacheTier")  ?? 1;
-        const theme = this._currentResult?.meta?.theme ?? game.settings?.get(MODULE_ID, "defaultCacheTheme") ?? "dungeon";
+        const tier  = this._selectedTier  ?? this._currentResult?.meta?.tier  ?? game.settings?.get(MODULE_ID, "defaultCacheTier")  ?? 1;
+        const theme = this._selectedTheme ?? this._currentResult?.meta?.theme ?? game.settings?.get(MODULE_ID, "defaultCacheTheme") ?? "dungeon";
 
         const themeOptionGroups = TerrainDataRegistry.getTerrainOptionGroups(theme);
         const themes = TerrainDataRegistry.getTerrainList()
@@ -231,7 +240,8 @@ export class CacheGeneratorApp extends Application {
         const supportsAdvisory = activeAdapter.supports(QM_FEATURES.SIGNATURE_LEDGER)
             || activeAdapter.supports(QM_FEATURES.SRD_CURSES);
 
-        let currentOwnerTheme = this._currentResult?.meta?.ownerTheme
+        let currentOwnerTheme = this._selectedOwnerTheme
+            ?? this._currentResult?.meta?.ownerTheme
             ?? game.settings?.get(MODULE_ID, "defaultCacheOwnerTheme")
             ?? "unspecified";
         if (!supportsScrollForge && currentOwnerTheme === "arcana") {
@@ -355,32 +365,42 @@ export class CacheGeneratorApp extends Application {
 
         // Auto-persist tier and theme selects on change; reroll if a result is already showing
         html.find("select[name='tier']").change(e => {
-            game.settings.set(MODULE_ID, "defaultCacheTier", parseInt(e.target.value) || 1);
+            const val = parseInt(e.target.value, 10) || 1;
+            this._selectedTier = val;
+            void game.settings.set(MODULE_ID, "defaultCacheTier", val);
             // Reset budget segment when tier changes so the new tier picks a fresh bracket
             this._budgetMin = null;
             this._budgetMax = null;
             this._budgetBracketIndex = null;
             if (this._currentResult) {
-                this._onGenerate();
+                if (this._generating) this._pendingRegenerate = true;
+                else this._onGenerate();
             } else {
                 this.render();
             }
         });
         html.find("select[name='theme']").change(e => {
-            game.settings.set(MODULE_ID, "defaultCacheTheme", e.target.value);
-            if (this._currentResult) this._onGenerate();
+            const val = e.target.value;
+            this._selectedTheme = val;
+            void game.settings.set(MODULE_ID, "defaultCacheTheme", val);
+            if (this._currentResult) {
+                if (this._generating) this._pendingRegenerate = true;
+                else this._onGenerate();
+            }
         });
 
         // Live update guidance text and scaled budget segments for owner theme + persist + auto-reroll
         html.find("select[name='ownerTheme']").change(e => {
             const val = e.target.value;
+            this._selectedOwnerTheme = val;
             html.find(".guidance-text").hide();
             html.find(`.guidance-text.guidance-${val}`).css("display", "inline");
-            game.settings.set(MODULE_ID, "defaultCacheOwnerTheme", val);
+            void game.settings.set(MODULE_ID, "defaultCacheOwnerTheme", val);
             this._budgetMin = null;
             this._budgetMax = null;
             if (this._currentResult) {
-                this._onGenerate();
+                if (this._generating) this._pendingRegenerate = true;
+                else this._onGenerate();
             } else {
                 this.render();
             }
@@ -433,13 +453,23 @@ export class CacheGeneratorApp extends Application {
 
         // Eager advisory + pools: populate all three left-panel sections on
         // first open so the GM sees Signatures, Party Shelf, and Cursed Pool.
-        const tier = this._currentResult?.meta?.tier ?? game.settings?.get(MODULE_ID, "defaultCacheTier") ?? 1;
+        const tier = this._selectedTier
+            ?? this._currentResult?.meta?.tier
+            ?? game.settings?.get(MODULE_ID, "defaultCacheTier")
+            ?? 1;
+        const activeAdapter = getQuartermasterAdapter();
+        const supportsAdvisory = activeAdapter.supports(QM_FEATURES.SIGNATURE_LEDGER)
+            || activeAdapter.supports(QM_FEATURES.SRD_CURSES);
+        const hadAdvisory = Boolean(supportsAdvisory && this._buildAdvisoryContext?.());
         const pending = [];
 
-        if (!this._advisory) {
+        if (!this._advisoryLoaded) {
             pending.push(
                 ProgressionAdvisor.advise(tier, this._currentResult).then(adv => {
                     this._advisory = adv;
+                    this._advisoryLoaded = true;
+                }).catch(() => {
+                    this._advisoryLoaded = true;
                 })
             );
         }
@@ -453,7 +483,21 @@ export class CacheGeneratorApp extends Application {
         }
 
         if (pending.length) {
-            Promise.all(pending).then(() => this.render());
+            Promise.all(pending).then(() => {
+                if (!this.rendered || this._generating) return;
+                const hasAdvisoryNow = Boolean(supportsAdvisory && this._buildAdvisoryContext?.());
+                if (!hadAdvisory && !hasAdvisoryNow) return;
+
+                const root = this.element?.[0];
+                const activeEl = globalThis.document?.activeElement;
+                if (root && activeEl && root.contains(activeEl) && (activeEl.tagName === "SELECT" || activeEl.tagName === "INPUT")) {
+                    activeEl.addEventListener("focusout", () => {
+                        if (this.rendered && !this._generating) this.render();
+                    }, { once: true });
+                    return;
+                }
+                this.render();
+            });
         }
     }
 
@@ -588,9 +632,12 @@ export class CacheGeneratorApp extends Application {
         if (!form) return;
 
         const formData = Object.fromEntries(new FormData(form));
-        const tier       = parseInt(formData.tier)       || 1;
+        const tier       = parseInt(formData.tier, 10)   || 1;
         const theme      = formData.theme                || "dungeon";
         const ownerTheme = formData.ownerTheme           || "unspecified";
+        this._selectedTier = tier;
+        this._selectedTheme = theme;
+        this._selectedOwnerTheme = ownerTheme;
 
         const brackets = resolveScaledTierBrackets(tier, ownerTheme);
         const bracketIndex = this._resolveBudgetBracketIndex(tier, brackets);
@@ -602,6 +649,7 @@ export class CacheGeneratorApp extends Application {
 
         this._generating = true;
         this._advisory   = null;
+        this._advisoryLoaded = false;
         this._poolRerollMode?.clear();  // Fresh generate restores milestone priority
         this._setGeneratingUi(true);
 
@@ -615,13 +663,20 @@ export class CacheGeneratorApp extends Application {
                 this._refreshPartyShelfPool(tier),
                 this._refreshCursedPool(tier)
             ]);
+            this._advisoryLoaded = true;
         } catch (e) {
+            this._advisoryLoaded = true;
             Logger.error(MODULE_LABEL, "Generation failed:", e);
             ui.notifications.error(game.i18n.localize("ionrift-quartermaster.cacheGenerator.notifyGenerationFailed"));
         } finally {
             this._generating = false;
             this._setGeneratingUi(false);
-            this.render();
+            if (this._pendingRegenerate) {
+                this._pendingRegenerate = false;
+                void this._onGenerate();
+            } else {
+                this.render();
+            }
         }
     }
 

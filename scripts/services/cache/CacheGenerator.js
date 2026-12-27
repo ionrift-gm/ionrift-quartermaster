@@ -391,7 +391,7 @@ export class CacheGenerator {
 
         // Container-first ordering: pick the container before items so we
         // know the weight budget. Items that won't fit are converted to gold.
-        const container = await this._pickContainer(ownerTheme, theme, 0, tier);
+        let container = await this._pickContainer(ownerTheme, theme, 0, tier);
         const weightBudgets = this._resolveWeightBudgets(container?.capacityLbs);
         let currentWeight = 0;
         let armorPresenceSlotPending = armorPresencePending;
@@ -796,6 +796,14 @@ export class CacheGenerator {
         const scrollCountBefore = result.items.filter(i => i.spellName).length;
         result.items = this._consolidateScrollStacks(result.items, tierData);
         const scrollCountAfter = result.items.filter(i => i.spellName).length;
+
+        // Upgrade container if generation headroom pushed total weight past nominal capacity
+        if (container && currentWeight > (container.capacityLbs ?? 0)) {
+            const upgraded = await this._pickContainer(ownerTheme, theme, currentWeight, tier);
+            if (upgraded && (upgraded.capacityLbs ?? 0) > (container.capacityLbs ?? 0)) {
+                container = upgraded;
+            }
+        }
 
         // Attach container metadata (container was picked before the item loop)
         if (container) {

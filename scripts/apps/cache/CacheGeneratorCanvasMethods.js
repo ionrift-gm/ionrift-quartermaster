@@ -290,7 +290,10 @@ export class CacheGeneratorCanvasMethods {
         if (!this._currentResult) return;
 
         const { ownerTheme, theme } = this._currentResult.meta;
-        const contentWeightLbs = (this._currentResult.items ?? []).reduce((s, i) => s + (Number(i.weight) || 0), 0);
+        const contentWeightLbs = (this._currentResult.items ?? []).reduce(
+            (s, i) => s + (Number(i.weight) || 0) * (Number(i.quantity) || 1),
+            0
+        );
 
         const container = await CacheGenerator._pickContainer(
             ownerTheme, theme, contentWeightLbs, this._currentResult.meta?.tier ?? 1
