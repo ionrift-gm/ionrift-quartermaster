@@ -632,7 +632,7 @@ Hooks.on("getItemDirectoryEntryContext", (html, options) => {
 });
 
 // Context menu entries (v13+/v14 ApplicationV2 ContextOptions)
-Hooks.on("getItemDirectoryContextOptions", (_app, options) => {
+function addItemContextOptions(_app, options) {
     const adapter = game.ionrift?.quartermaster?.adapter ?? getQuartermasterAdapter();
     if (!adapter?.supports(QM_FEATURES.WORKSHOP)) return;
 
@@ -653,7 +653,9 @@ Hooks.on("getItemDirectoryContextOptions", (_app, options) => {
             return Boolean(item && item.isOwner);
         }
     });
-});
+}
+Hooks.on("getItemDirectoryContextOptions", addItemContextOptions);
+Hooks.on("getItemContextOptions", addItemContextOptions);
 
 // Actor Directory context menu for container conversion / mystification (v11-v12 V1 EntryContext)
 Hooks.on("getActorDirectoryEntryContext", (html, options) => {
@@ -703,7 +705,7 @@ Hooks.on("getActorDirectoryEntryContext", (html, options) => {
 });
 
 // Actor Directory context menu for container conversion / mystification (v13+/v14 ApplicationV2 ContextOptions)
-Hooks.on("getActorDirectoryContextOptions", (_app, options) => {
+function addActorContextOptions(_app, options) {
     const adapter = game.ionrift?.quartermaster?.adapter ?? getQuartermasterAdapter();
     const supportsMasking = !!adapter?.supports(QM_FEATURES.LATENT_MASKING);
     const convertLabel = supportsMasking
@@ -747,7 +749,9 @@ Hooks.on("getActorDirectoryContextOptions", (_app, options) => {
             });
         }
     }
-});
+}
+Hooks.on("getActorDirectoryContextOptions", addActorContextOptions);
+Hooks.on("getActorContextOptions", addActorContextOptions);
 
 // Actor Sheet header buttons for loot/container sheets and mystified corpses
 Hooks.on("getActorSheetHeaderButtons", (sheet, buttons) => {
