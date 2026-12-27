@@ -641,14 +641,21 @@ export class IdentificationService {
      * @param {Item} item  The freshly-identified item.
      * @returns {Promise<Item>} The document that should be treated as identified.
      */
+    static _STACKABLE_IDENTIFY_TYPES = new Set(["consumable", "loot", "treasure"]);
+
     static async _tryMergeIdentifiedStack(item) {
-        const actor = item.parent;
+        const actor = item?.parent;
         if (!actor || actor.documentName !== "Actor") return item;
+        if (!IdentificationService._STACKABLE_IDENTIFY_TYPES.has(item.type)) return item;
         const resolvedName = item._source?.name ?? item.name;
         const siblings = actor.items.filter(
             (i) =>
-                i.id !== item.id &&
-                (i._source?.name ?? i.name) === resolvedName
+                i.id !== item.id
+                && i.type === item.type
+                && (i._source?.name ?? i.name) === resolvedName
+                && i.system?.identified !== false
+                && i.system?.identification?.status !== "unidentified"
+                && !IdentificationService.hasPendingIdentification(i)
         );
         if (!siblings.length) return item;
         const target = siblings[0];

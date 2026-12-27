@@ -133,7 +133,7 @@ export class ItemResolutionPipeline {
         // Infected entries are always treated as magical.
         const adapter = getQuartermasterAdapter();
         const qmDataFlags = data.flags?.[MODULE_ID] ?? {};
-        const hasAuthoredLure = Boolean(qmDataFlags.cursedMeta?.lure || qmDataFlags.forgedFrom);
+        const hasAuthoredLure = Boolean(qmDataFlags.cursedMeta?.lure || (qmDataFlags.forgedFrom && qmDataFlags.latentMagic));
         const hasLatentMagic = Boolean(qmDataFlags.latentMagic);
         if (adapter.shouldApplyLatentMasking() && !hasLatentMagic && (isInfected || !hasAuthoredLure)) {
             const allowAutoDetect = resolvedFromDoc && metaObj._isMagical !== false;

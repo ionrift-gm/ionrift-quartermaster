@@ -158,9 +158,22 @@ export class QuartermasterItemAdapter {
     buildMaskUpdate(item, maskInfo) {
         if (!item || !maskInfo?.isMagical) return null;
         const itemData = typeof item.toObject === "function" ? item.toObject() : foundry.utils.deepClone(item);
+        const priorActivityIds = itemData.system?.activities && typeof itemData.system.activities === "object"
+            ? Object.keys(itemData.system.activities)
+            : [];
         this.applyCacheMask(itemData, maskInfo);
         const latent = itemData.flags?.[MODULE_ID]?.latentMagic;
         if (!latent) return null;
+
+        const nextActivities = itemData.system?.activities ?? {};
+        const activityPatch = {};
+        if (priorActivityIds.length > 0 && Object.keys(nextActivities).length === 0) {
+            for (const actId of priorActivityIds) {
+                activityPatch[`system.activities.-=${actId}`] = null;
+            }
+        } else {
+            activityPatch["system.activities"] = nextActivities;
+        }
 
         return {
             _id: item.id ?? itemData._id,
@@ -172,7 +185,7 @@ export class QuartermasterItemAdapter {
             "system.magicalBonus": itemData.system?.magicalBonus ?? "",
             "system.properties": itemData.system?.properties,
             "system.attunement": itemData.system?.attunement ?? "",
-            "system.activities": itemData.system?.activities ?? {},
+            ...activityPatch,
             "system.identified": itemData.system?.identified ?? true,
             [`flags.${MODULE_ID}.latentMagic`]: latent
         };
