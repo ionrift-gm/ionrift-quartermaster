@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.15.0] - 2026-12-27
+
+### Added
+- Pathfinder 2e failed Identify Magic checks now lock that character out from retrying the item for one in-game week or until they level up, with a GM action to clear lockouts.
+
+### Changed
+- Unidentified Pathfinder 2e magic items now display mundane base coin prices while masked.
+
+### Fixed
+- Right-click Quartermaster actions in the Items and Actors directories now appear on Foundry V14.
+- Changing Tier, Terrain, or Owner Theme while the Cache Generator is loading no longer resets dropdown selections, and container sizing now counts item stack quantities.
+- D&D 5e wands and rods keep their attunement requirement after identification.
+- Tainted consumable stacks preserve their hidden dose counts when caches merge or items are identified.
+
 ## [1.14.0] - 2026-12-13
 
 ### Added
