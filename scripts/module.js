@@ -592,65 +592,160 @@ Hooks.on("createItem", async (item, options, userId) => {
     }
 });
 
-// Context menu entries
+function resolveDirectoryDocId(target) {
+    if (!target) return null;
+    if (typeof target.data === "function") {
+        const jqId = target.data("documentId") ?? target.data("entryId");
+        if (jqId) return jqId;
+    }
+    const el = target instanceof HTMLElement ? target : (target[0] ?? null);
+    const carrier = el?.closest?.("[data-entry-id], [data-document-id]") ?? el;
+    return carrier?.dataset?.entryId ?? carrier?.dataset?.documentId ?? null;
+}
+
+function hasContextOption(options, label) {
+    return options.some(o => (o.label ?? o.name) === label);
+}
+
+// Context menu entries (v11-v12 V1 EntryContext)
 Hooks.on("getItemDirectoryEntryContext", (html, options) => {
     const adapter = game.ionrift?.quartermaster?.adapter ?? getQuartermasterAdapter();
     if (!adapter?.supports(QM_FEATURES.WORKSHOP)) return;
 
-    // Edit in Quartermaster (available for GMs on systems that support Workshop)
+    const label = game.i18n.localize("ionrift-quartermaster.contextMenu.editInQuartermaster");
+    if (hasContextOption(options, label)) return;
     options.push({
-        name: game.i18n.localize("ionrift-quartermaster.contextMenu.editInQuartermaster"),
+        name: label,
         icon: '<i class="fas fa-hammer"></i>',
         callback: li => {
-            const item = game.items.get(li.data("documentId"));
+            const item = game.items.get(resolveDirectoryDocId(li));
             if (item) {
                 new WorkshopApp(item).render(true);
             }
         },
         condition: li => {
             if (!game.user.isGM) return false;
-            const item = game.items.get(li.data("documentId"));
+            const item = game.items.get(resolveDirectoryDocId(li));
             return item && item.isOwner;
         }
     });
 });
 
-// Actor Directory context menu for container conversion / mystification
+// Context menu entries (v13+/v14 ApplicationV2 ContextOptions)
+Hooks.on("getItemDirectoryContextOptions", (_app, options) => {
+    const adapter = game.ionrift?.quartermaster?.adapter ?? getQuartermasterAdapter();
+    if (!adapter?.supports(QM_FEATURES.WORKSHOP)) return;
+
+    const label = game.i18n.localize("ionrift-quartermaster.contextMenu.editInQuartermaster");
+    if (hasContextOption(options, label)) return;
+    options.push({
+        label,
+        icon: "fa-solid fa-hammer",
+        onClick: (_event, target) => {
+            const item = game.items.get(resolveDirectoryDocId(target));
+            if (item) {
+                new WorkshopApp(item).render(true);
+            }
+        },
+        visible: target => {
+            if (!game.user.isGM) return false;
+            const item = game.items.get(resolveDirectoryDocId(target));
+            return Boolean(item && item.isOwner);
+        }
+    });
+});
+
+// Actor Directory context menu for container conversion / mystification (v11-v12 V1 EntryContext)
 Hooks.on("getActorDirectoryEntryContext", (html, options) => {
     const adapter = game.ionrift?.quartermaster?.adapter ?? getQuartermasterAdapter();
     const supportsMasking = !!adapter?.supports(QM_FEATURES.LATENT_MASKING);
-    options.push({
-        name: supportsMasking ? game.i18n.localize("ionrift-quartermaster.contextMenu.mystifyCache") : game.i18n.localize("ionrift-quartermaster.contextMenu.convertToCache"),
-        icon: supportsMasking ? '<i class="fas fa-mask"></i>' : '<i class="fas fa-box-open"></i>',
-        callback: async li => {
-            const actor = game.actors.get(li.data("documentId"));
-            if (actor) {
-                await CacheConverterService.convertContainer(actor);
-            }
-        },
-        condition: li => {
-            if (!game.user.isGM) return false;
-            const actor = game.actors.get(li.data("documentId"));
-            return actor && CacheConverterService.isConvertibleContainer(actor);
-        }
-    });
-
-    if (supportsMasking) {
+    const convertLabel = supportsMasking
+        ? game.i18n.localize("ionrift-quartermaster.contextMenu.mystifyCache")
+        : game.i18n.localize("ionrift-quartermaster.contextMenu.convertToCache");
+    if (!hasContextOption(options, convertLabel)) {
         options.push({
-            name: game.i18n.localize("ionrift-quartermaster.contextMenu.identifyAllItems"),
-            icon: '<i class="fas fa-wand-magic-sparkles"></i>',
+            name: convertLabel,
+            icon: supportsMasking ? '<i class="fas fa-mask"></i>' : '<i class="fas fa-box-open"></i>',
             callback: async li => {
-                const actor = game.actors.get(li.data("documentId"));
+                const actor = game.actors.get(resolveDirectoryDocId(li));
                 if (actor) {
-                    await CacheConverterService.bulkIdentify(actor);
+                    await CacheConverterService.convertContainer(actor);
                 }
             },
             condition: li => {
                 if (!game.user.isGM) return false;
-                const actor = game.actors.get(li.data("documentId"));
-                return actor && CacheConverterService.hasMystifiedItems(actor);
+                const actor = game.actors.get(resolveDirectoryDocId(li));
+                return actor && CacheConverterService.isConvertibleContainer(actor);
             }
         });
+    }
+
+    if (supportsMasking) {
+        const identifyAllLabel = game.i18n.localize("ionrift-quartermaster.contextMenu.identifyAllItems");
+        if (!hasContextOption(options, identifyAllLabel)) {
+            options.push({
+                name: identifyAllLabel,
+                icon: '<i class="fas fa-wand-magic-sparkles"></i>',
+                callback: async li => {
+                    const actor = game.actors.get(resolveDirectoryDocId(li));
+                    if (actor) {
+                        await CacheConverterService.bulkIdentify(actor);
+                    }
+                },
+                condition: li => {
+                    if (!game.user.isGM) return false;
+                    const actor = game.actors.get(resolveDirectoryDocId(li));
+                    return actor && CacheConverterService.hasMystifiedItems(actor);
+                }
+            });
+        }
+    }
+});
+
+// Actor Directory context menu for container conversion / mystification (v13+/v14 ApplicationV2 ContextOptions)
+Hooks.on("getActorDirectoryContextOptions", (_app, options) => {
+    const adapter = game.ionrift?.quartermaster?.adapter ?? getQuartermasterAdapter();
+    const supportsMasking = !!adapter?.supports(QM_FEATURES.LATENT_MASKING);
+    const convertLabel = supportsMasking
+        ? game.i18n.localize("ionrift-quartermaster.contextMenu.mystifyCache")
+        : game.i18n.localize("ionrift-quartermaster.contextMenu.convertToCache");
+    if (!hasContextOption(options, convertLabel)) {
+        options.push({
+            label: convertLabel,
+            icon: supportsMasking ? "fa-solid fa-mask" : "fa-solid fa-box-open",
+            onClick: async (_event, target) => {
+                const actor = game.actors.get(resolveDirectoryDocId(target));
+                if (actor) {
+                    await CacheConverterService.convertContainer(actor);
+                }
+            },
+            visible: target => {
+                if (!game.user.isGM) return false;
+                const actor = game.actors.get(resolveDirectoryDocId(target));
+                return Boolean(actor && CacheConverterService.isConvertibleContainer(actor));
+            }
+        });
+    }
+
+    if (supportsMasking) {
+        const identifyAllLabel = game.i18n.localize("ionrift-quartermaster.contextMenu.identifyAllItems");
+        if (!hasContextOption(options, identifyAllLabel)) {
+            options.push({
+                label: identifyAllLabel,
+                icon: "fa-solid fa-wand-magic-sparkles",
+                onClick: async (_event, target) => {
+                    const actor = game.actors.get(resolveDirectoryDocId(target));
+                    if (actor) {
+                        await CacheConverterService.bulkIdentify(actor);
+                    }
+                },
+                visible: target => {
+                    if (!game.user.isGM) return false;
+                    const actor = game.actors.get(resolveDirectoryDocId(target));
+                    return Boolean(actor && CacheConverterService.hasMystifiedItems(actor));
+                }
+            });
+        }
     }
 });
 
