@@ -16,10 +16,11 @@ import { QM_FEATURES } from "../../data/QMFeatures.js";
 
 
 /**
- * @param {object} opts
- * @param {typeof import("../../apps/forge/CompendiumForgeApp.js").CompendiumForgeApp} opts.CompendiumForgeApp
+ * @param {object} [opts]
+ * @param {typeof import("../../apps/forge/CompendiumForgeApp.js").CompendiumForgeApp} [opts.CompendiumForgeApp]
+ * @param {typeof import("../../apps/ledger/SignatureLedgerApp.js").SignatureLedgerApp} [opts.SignatureLedgerApp]
  */
-export function registerQuartermasterSettings({ CompendiumForgeApp }) {
+export function registerQuartermasterSettings({ CompendiumForgeApp, SignatureLedgerApp } = {}) {
     const adapter = getQuartermasterAdapter();
 
     game.settings.register(MODULE_ID, "distributeCoins", {
@@ -579,6 +580,39 @@ export function registerQuartermasterSettings({ CompendiumForgeApp }) {
             hint: "ionrift-quartermaster.menu.identificationConfig.hint",
             icon: "fas fa-eye-slash",
             type: IdentificationConfigApp,
+            restricted: true
+        });
+    }
+
+    if (adapter.supports(QM_FEATURES.SIGNATURE_LEDGER)) {
+        const MenuLauncherBase = globalThis.foundry?.applications?.api?.ApplicationV2
+            ?? globalThis.FormApplication
+            ?? class {};
+
+        class SignatureLedgerMenuLauncher extends MenuLauncherBase {
+            static DEFAULT_OPTIONS = { id: "ionrift-signature-ledger-launcher" };
+
+            async render() {
+                const existing = Object.values(globalThis.ui?.windows ?? {}).find(
+                    (w) => w?.constructor?.name === "SignatureLedgerApp" || w?.id === "ionrift-signature-ledger"
+                );
+                if (existing) {
+                    existing.render(true);
+                    existing.bringToTop?.();
+                    return existing;
+                }
+                const LedgerApp = SignatureLedgerApp
+                    ?? (await import("../../apps/ledger/SignatureLedgerApp.js")).SignatureLedgerApp;
+                return new LedgerApp().render(true);
+            }
+        }
+
+        game.settings.registerMenu(MODULE_ID, "signatureLedger", {
+            name: "ionrift-quartermaster.menu.signatureLedger.name",
+            label: "ionrift-quartermaster.menu.signatureLedger.label",
+            hint: "ionrift-quartermaster.menu.signatureLedger.hint",
+            icon: "fas fa-book-open",
+            type: SignatureLedgerMenuLauncher,
             restricted: true
         });
     }

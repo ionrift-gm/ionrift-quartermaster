@@ -128,7 +128,7 @@ const GROUPS = [
     {
         get title() { return game.i18n.localize("ionrift-quartermaster.settingsGroup.startHere"); },
         icon: "fas fa-flag",
-        keys: ["milestoneProfile", "compendiumForge"]
+        keys: ["milestoneProfile", "signatureLedger", "compendiumForge"]
     },
     {
         get title() { return game.i18n.localize("ionrift-quartermaster.settingsGroup.lootAndCaches"); },

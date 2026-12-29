@@ -1213,9 +1213,7 @@
 }
 
 .ionrift-item-directory-toolbar .ionrift-cache-btn,
-.ionrift-item-directory-toolbar .ionrift-ledger-btn,
-.ionrift-cache-btn,
-.ionrift-ledger-btn {
+.ionrift-cache-btn {
     background: linear-gradient(135deg, rgba(124, 58, 237, 0.28) 0%, rgba(76, 29, 149, 0.38) 100%) !important;
     border: 1px solid rgba(168, 85, 247, 0.45) !important;
     color: #e9d5ff !important;
@@ -1239,9 +1237,7 @@
 }
 
 .ionrift-item-directory-toolbar .ionrift-cache-btn:hover,
-.ionrift-item-directory-toolbar .ionrift-ledger-btn:hover,
-.ionrift-cache-btn:hover,
-.ionrift-ledger-btn:hover {
+.ionrift-cache-btn:hover {
     background: linear-gradient(135deg, rgba(139, 92, 246, 0.48) 0%, rgba(91, 33, 182, 0.58) 100%) !important;
     border-color: rgba(192, 132, 252, 0.8) !important;
     color: #ffffff !important;
@@ -1250,18 +1246,14 @@
 
 /* Suppress the Foundry "Red Halo of Doom" on focus */
 .ionrift-item-directory-toolbar .ionrift-cache-btn:focus,
-.ionrift-item-directory-toolbar .ionrift-ledger-btn:focus,
-.ionrift-cache-btn:focus,
-.ionrift-ledger-btn:focus {
+.ionrift-cache-btn:focus {
     outline: none !important;
     box-shadow: 0 0 8px rgba(168, 85, 247, 0.4) !important;
     border-color: rgba(192, 132, 252, 0.8) !important;
 }
 
 .ionrift-item-directory-toolbar .ionrift-cache-btn:focus-visible,
-.ionrift-item-directory-toolbar .ionrift-ledger-btn:focus-visible,
-.ionrift-cache-btn:focus-visible,
-.ionrift-ledger-btn:focus-visible {
+.ionrift-cache-btn:focus-visible {
     outline: 2px solid rgba(168, 85, 247, 0.85) !important;
     outline-offset: 2px !important;
     box-shadow: none !important;

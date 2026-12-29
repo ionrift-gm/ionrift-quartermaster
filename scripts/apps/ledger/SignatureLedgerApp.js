@@ -14,7 +14,7 @@ import { applySignatureLedgerDragAndTooltipMethods } from "./SignatureLedgerDrag
 import { applySignatureLedgerActionMethods } from "./SignatureLedgerActionMethods.js";
 
 // Handlebars helper: equality check for tab conditionals
-Handlebars.registerHelper("eq", (a, b) => a === b);
+globalThis.Handlebars?.registerHelper?.("eq", (a, b) => a === b);
 
 export class SignatureLedgerApp extends Application {
 

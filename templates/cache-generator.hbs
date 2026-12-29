@@ -50,7 +50,14 @@
                 <span class="advisory-column-title">
                     <i class="fas fa-bolt"></i> {{localize "ionrift-quartermaster.cacheGenerator.progressionAdvisory"}}
                 </span>
-                <i class="fas fa-chevron-left advisory-collapse-icon"></i>
+                <span class="advisory-header-actions">
+                    {{#if supportsSignatureLedger}}
+                    <button type="button" class="action-open-ledger advisory-ledger-btn" title="{{localize "ionrift-quartermaster.cacheGenerator.openLedgerTooltip"}}">
+                        <i class="fas fa-book-open"></i>
+                    </button>
+                    {{/if}}
+                    <i class="fas fa-chevron-left advisory-collapse-icon"></i>
+                </span>
             </div>
 
             <div class="advisory-column-body">

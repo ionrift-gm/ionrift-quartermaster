@@ -10,7 +10,13 @@ import { MODULE_ID } from "../../data/moduleId.js";
  * @param {object} [detail]
  */
 export function traceIdentify(step, detail = {}) {
-    if (!game?.settings?.get?.(MODULE_ID, "identifyTrace")) return;
+    try {
+        const bag = game?.settings?.settings;
+        if (bag && !bag.has(`${MODULE_ID}.identifyTrace`)) return;
+        if (!game?.settings?.get?.(MODULE_ID, "identifyTrace")) return;
+    } catch {
+        return;
+    }
     Logger.info(MODULE_LABEL, `[Identify] ${step}`, detail);
 }
 

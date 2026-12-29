@@ -201,6 +201,35 @@ export class CacheGeneratorApp extends Application {
         });
     }
 
+    _getHeaderButtons() {
+        const buttons = super._getHeaderButtons?.() ?? [];
+        const adapter = game.ionrift?.quartermaster?.adapter ?? getQuartermasterAdapter();
+        if (adapter?.supports(QM_FEATURES.SIGNATURE_LEDGER)) {
+            buttons.unshift({
+                label: game.i18n.localize("ionrift-quartermaster.cacheGenerator.openLedger"),
+                class: "ionrift-open-ledger",
+                icon: "fas fa-book-open",
+                onclick: () => this._onOpenLedger()
+            });
+        }
+        return buttons;
+    }
+
+    async _onOpenLedger(ev) {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        const existing = Object.values(globalThis.ui?.windows ?? {}).find(
+            (w) => w?.constructor?.name === "SignatureLedgerApp" || w?.id === "ionrift-signature-ledger"
+        );
+        if (existing) {
+            existing.render(true);
+            existing.bringToTop?.();
+            return;
+        }
+        const { SignatureLedgerApp } = await import("../ledger/SignatureLedgerApp.js");
+        new SignatureLedgerApp().render(true);
+    }
+
     getData() {
         const tier  = this._selectedTier  ?? this._currentResult?.meta?.tier  ?? game.settings?.get(MODULE_ID, "defaultCacheTier")  ?? 1;
         const theme = this._selectedTheme ?? this._currentResult?.meta?.theme ?? game.settings?.get(MODULE_ID, "defaultCacheTheme") ?? "dungeon";
@@ -319,6 +348,7 @@ export class CacheGeneratorApp extends Application {
             statsLabel,
             itemPilesActive,
             supportsLootActor,
+            supportsSignatureLedger: activeAdapter.supports(QM_FEATURES.SIGNATURE_LEDGER),
             advisory:         supportsAdvisory ? this._buildAdvisoryContext() : null,
             advisoryCollapsed: this._advisoryCollapsed,
             budgetMin,
@@ -358,6 +388,7 @@ export class CacheGeneratorApp extends Application {
 
         // Advisory panel toggle
         html.find(".action-toggle-advisory").click(this._onToggleAdvisory.bind(this));
+        html.find(".action-open-ledger").click(this._onOpenLedger.bind(this));
         // Section collapse toggles in the left panel
         html.find(".advisory-section-toggle").click(this._onToggleAdvisorySection.bind(this));
         // Panel pool reroll dice buttons (scroll plan / party shelf / cursed pool)

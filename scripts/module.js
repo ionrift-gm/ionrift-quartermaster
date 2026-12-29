@@ -465,40 +465,23 @@ Hooks.on("renderChatMessage", (message, html) => {
     CacheGenerator.bindChatListeners(html);
 });
 
-// Sidebar buttons (GM): Loot Cache and registry (Items directory)
+// Sidebar button (GM): Loot Cache (Items directory)
 Hooks.on("renderItemDirectory", (app, html, _data) => {
     if (!game.user.isGM) return;
 
     const root = html instanceof HTMLElement ? html : (html?.[0] ?? html);
     if (!root) return;
 
-    const adapter = game.ionrift?.quartermaster?.adapter ?? getQuartermasterAdapter();
-
     if (game.ionrift?.hud?.injectDirectoryButton) {
         game.ionrift.hud.injectDirectoryButton("items", root, {
             id: "loot-cache",
             className: "ionrift-cache-btn",
             label: game.i18n.localize("ionrift-quartermaster.sidebar.lootCache"),
-            icon: "fas fa-treasure-chest",
+            icon: "fas fa-box-open",
             onClick: () => new CacheGeneratorApp().render(true),
             restricted: true,
             order: 10
         });
-
-        if (adapter?.supports(QM_FEATURES.SIGNATURE_LEDGER)) {
-            game.ionrift.hud.injectDirectoryButton("items", root, {
-                id: "signature-ledger",
-                className: "ionrift-ledger-btn",
-                label: game.i18n.localize("ionrift-quartermaster.sidebar.quartermaster"),
-                icon: "fas fa-book-sparkles",
-                onClick: async () => {
-                    const { SignatureLedgerApp } = await import("./apps/ledger/SignatureLedgerApp.js");
-                    new SignatureLedgerApp().render(true);
-                },
-                restricted: true,
-                order: 20
-            });
-        }
         return;
     }
 
@@ -517,26 +500,12 @@ Hooks.on("renderItemDirectory", (app, html, _data) => {
         cacheBtn.type = "button";
         cacheBtn.className = "ionrift-directory-btn ionrift-cache-btn";
         cacheBtn.dataset.order = "10";
-        cacheBtn.innerHTML = `<i class="fas fa-treasure-chest" aria-hidden="true"></i> ${game.i18n.localize("ionrift-quartermaster.sidebar.lootCache")}`;
+        cacheBtn.innerHTML = `<i class="fas fa-box-open" aria-hidden="true"></i> ${game.i18n.localize("ionrift-quartermaster.sidebar.lootCache")}`;
         cacheBtn.addEventListener("click", (ev) => {
             ev.preventDefault();
             new CacheGeneratorApp().render(true);
         });
         toolbar.appendChild(cacheBtn);
-    }
-
-    if (adapter?.supports(QM_FEATURES.SIGNATURE_LEDGER) && !toolbar.querySelector(".ionrift-ledger-btn")) {
-        const ledgerBtn = document.createElement("button");
-        ledgerBtn.type = "button";
-        ledgerBtn.className = "ionrift-directory-btn ionrift-ledger-btn";
-        ledgerBtn.dataset.order = "20";
-        ledgerBtn.innerHTML = `<i class="fas fa-book-sparkles" aria-hidden="true"></i> ${game.i18n.localize("ionrift-quartermaster.sidebar.quartermaster")}`;
-        ledgerBtn.addEventListener("click", async (ev) => {
-            ev.preventDefault();
-            const { SignatureLedgerApp } = await import("./apps/ledger/SignatureLedgerApp.js");
-            new SignatureLedgerApp().render(true);
-        });
-        toolbar.appendChild(ledgerBtn);
     }
 });
 
