@@ -711,6 +711,9 @@ export class OverlayItemMaterialiser {
             keys: "Keys & Lock-Openers",
             gemstones: "Universal Gemstones",
             "coastal-jungle": "Coastal & Jungle",
+            "tropical-coastal": "Tropical & Coastal Armaments",
+            "ancestral-armaments": "Ancestral Armaments",
+            "borderland-sidegrades": "Borderland & River-Market Side-Grades",
             mastercraft: "Mastercraft Weapons"
         };
         const fallbackTitle = sublayer.replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
